@@ -1,0 +1,1933 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TechBench AI — Diagnóstico Interactivo de PC y Laptop</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              850: '#172033',
+              925: '#0d1424',
+              950: '#080d1a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
+    .chat-scroll::-webkit-scrollbar { width: 6px; }
+    .chat-scroll::-webkit-scrollbar-track { background: transparent; }
+    .chat-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.22); border-radius: 9999px; }
+    .chat-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.38); }
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .msg-enter { animation: fadeSlideUp 0.24s ease-out forwards; }
+    @keyframes pulseDot {
+      0%, 80%, 100% { transform: scale(0.75); opacity: 0.45; }
+      40% { transform: scale(1.05); opacity: 1; }
+    }
+    .typing-dot { animation: pulseDot 1.2s infinite ease-in-out; }
+    .typing-dot:nth-child(2) { animation-delay: 0.16s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.32s; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <div class="flex h-screen w-full overflow-hidden">
+
+    <!-- Mobile Backdrop -->
+    <div id="sidebarBackdrop" class="fixed inset-0 z-30 bg-slate-950/75 backdrop-blur-xs hidden lg:hidden"></div>
+
+    <!-- Left Sidebar: Diagnostic State & Discard Memory -->
+    <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 w-80 max-w-[85vw] bg-slate-925 border-r border-slate-800/90 flex flex-col transform -translate-x-full transition-transform duration-200 ease-out lg:static lg:translate-x-0 shrink-0">
+      <!-- Sidebar Header -->
+      <div class="h-14 px-4 border-b border-slate-800/80 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20 shrink-0">
+            <i data-lucide="cpu" class="w-4 h-4 text-white"></i>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-sm font-bold tracking-tight text-white truncate">TechBench</h1>
+            <p class="text-[11px] text-slate-400 truncate">Diagnóstico Técnico Guiado</p>
+          </div>
+        </div>
+        <button id="closeSidebarBtn" type="button" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition" aria-label="Cerrar panel">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Sidebar Content -->
+      <div class="flex-1 overflow-y-auto chat-scroll p-4 space-y-5">
+
+        <!-- Level Indicator -->
+        <section class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Nivel de diagnóstico</span>
+            <span id="levelBadge" class="text-[11px] font-mono font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Triaje</span>
+          </div>
+          <div class="grid grid-cols-4 gap-1.5 mb-2">
+            <div id="lvlBar1" class="h-1.5 rounded-full bg-slate-800 transition-colors"></div>
+            <div id="lvlBar2" class="h-1.5 rounded-full bg-slate-800 transition-colors"></div>
+            <div id="lvlBar3" class="h-1.5 rounded-full bg-slate-800 transition-colors"></div>
+            <div id="lvlBar4" class="h-1.5 rounded-full bg-slate-800 transition-colors"></div>
+          </div>
+          <p id="levelDesc" class="text-xs text-slate-400 leading-relaxed">Responde las 4 preguntas iniciales para trazar la ruta exacta.</p>
+        </section>
+
+        <!-- Triage Profile -->
+        <section class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+          <div class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <i data-lucide="clipboard-list" class="w-3.5 h-3.5 text-cyan-400"></i>
+            <span>Perfil del equipo</span>
+          </div>
+          <div class="space-y-2 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-400">Equipo</span>
+              <span id="metaDevice" class="font-medium text-slate-200 text-right">Sin definir</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-400">Síntoma</span>
+              <span id="metaSymptom" class="font-medium text-slate-200 text-right truncate max-w-[165px]">Sin definir</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-400">Herramientas</span>
+              <span id="metaTools" class="font-medium text-slate-200 text-right truncate max-w-[165px]">Sin definir</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-400">Datos sin respaldo</span>
+              <span id="metaBackup" class="font-medium text-slate-200 text-right">Sin definir</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Discard Memory -->
+        <section class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5">
+          <div class="flex items-center justify-between mb-2.5">
+            <div class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-400"></i>
+              <span>Memoria de descarte</span>
+            </div>
+            <span id="discardCount" class="text-[11px] font-mono text-slate-500">0</span>
+          </div>
+          <ul id="discardList" class="space-y-2 text-xs text-slate-300">
+            <li class="text-slate-500 italic">Aún no se han realizado pruebas. Aquí se registrará cada paso descartado o confirmado.</li>
+          </ul>
+        </section>
+
+        <!-- Safety Protocol Quick Button -->
+        <button id="openSafetyBtn" type="button" class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs font-medium transition">
+          <span class="flex items-center gap-2">
+            <i data-lucide="shield-alert" class="w-4 h-4 text-amber-400"></i>
+            Protocolo de seguridad
+          </span>
+          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-amber-400"></i>
+        </button>
+
+      </div>
+
+      <!-- Sidebar Footer Actions -->
+      <div class="p-3 border-t border-slate-800/80 grid grid-cols-2 gap-2 shrink-0">
+        <button id="exportReportBtn" type="button" class="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition">
+          <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+          <span>Copiar reporte</span>
+        </button>
+        <button id="resetChatBtn" type="button" class="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-rose-950/70 hover:text-rose-200 hover:border-rose-500/30 border border-transparent text-slate-200 text-xs font-medium transition">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          <span>Reiniciar</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Chat Area -->
+    <main class="flex-1 flex flex-col min-w-0 bg-slate-950">
+      <!-- Top Bar -->
+      <header class="h-14 px-4 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md flex items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button id="openSidebarBtn" type="button" class="lg:hidden p-2 -ml-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition" aria-label="Abrir panel de diagnóstico">
+            <i data-lucide="panel-left" class="w-5 h-5"></i>
+          </button>
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)] shrink-0"></span>
+            <span class="text-sm font-semibold text-white truncate">Técnico de Diagnóstico PC &amp; Laptop</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="undoStepBtn" type="button" disabled class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition" title="Deshacer última respuesta">
+            <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Deshacer</span>
+          </button>
+          <button id="topSafetyBtn" type="button" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs font-medium text-amber-300 hover:bg-amber-500/20 transition" title="Ver protocolo de seguridad">
+            <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Seguridad</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Chat Messages Stream -->
+      <div id="chatMessages" class="flex-1 overflow-y-auto chat-scroll px-3 sm:px-6 py-5 space-y-4">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Bottom Input Bar -->
+      <footer class="border-t border-slate-800/80 bg-slate-925/95 px-3 sm:px-6 py-3 shrink-0">
+        <div class="max-w-3xl mx-auto">
+          <form id="chatForm" class="flex items-end gap-2">
+            <div class="flex-1 relative">
+              <textarea id="chatInput" rows="1" placeholder="Elige una opción arriba o describe qué ves, escuchas o mediste..." class="w-full resize-none rounded-xl bg-slate-900 border border-slate-700/80 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/50 text-sm text-slate-100 placeholder-slate-500 px-3.5 py-2.5 pr-10 outline-none transition max-h-32 leading-snug"></textarea>
+            </div>
+            <button type="submit" id="sendBtn" class="h-10 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 active:bg-cyan-700 text-white text-sm font-medium flex items-center gap-1.5 shadow-lg shadow-cyan-900/30 transition shrink-0">
+              <span class="hidden sm:inline">Enviar</span>
+              <i data-lucide="send" class="w-4 h-4"></i>
+            </button>
+          </form>
+          <p class="mt-1.5 text-[11px] text-slate-500 flex items-center justify-between gap-2">
+            <span>Tip: puedes pulsar los botones numerados o escribir libremente (ej. "huele a quemado", "3 pitidos", "qué es CMOS").</span>
+          </p>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Safety Protocol Modal -->
+  <div id="safetyModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs">
+    <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-amber-500/5">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center">
+            <i data-lucide="shield-alert" class="w-4 h-4 text-amber-400"></i>
+          </div>
+          <div>
+            <h2 class="text-sm font-bold text-white">Protocolo de Seguridad Obligatorio</h2>
+            <p class="text-xs text-slate-400">Aplica antes de cualquier manipulación física</p>
+          </div>
+        </div>
+        <button id="closeSafetyModalBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-3 text-xs sm:text-sm text-slate-300 max-h-[70vh] overflow-y-auto chat-scroll">
+        <div class="p-3 rounded-xl bg-slate-850 border border-slate-800">
+          <p class="font-semibold text-amber-300 mb-1">⚡ Electricidad y estática (ESD)</p>
+          <p class="text-slate-300 leading-relaxed">Desconecta el equipo de la corriente antes de abrirlo. Toca una superficie metálica conectada a tierra (o usa pulsera antiestática) antes de tocar cualquier tarjeta.</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-850 border border-slate-800">
+          <p class="font-semibold text-cyan-300 mb-1">🔋 Drenaje residual</p>
+          <p class="text-slate-300 leading-relaxed">Con el equipo desconectado (y sin batería en laptop), mantén presionado el botón de encendido durante <strong>15 a 30 segundos</strong> para descargar capacitores.</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-850 border border-slate-800">
+          <p class="font-semibold text-rose-300 mb-1">🚫 Fuentes de poder (PC)</p>
+          <p class="text-slate-300 leading-relaxed">Prohibido abrir la fuente de alimentación por riesgo de descarga letal en capacitores de alto voltaje, salvo que tengas formación eléctrica especializada.</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-850 border border-slate-800">
+          <p class="font-semibold text-rose-300 mb-1">🔥 Baterías de litio (Laptop)</p>
+          <p class="text-slate-300 leading-relaxed">Si está inflada, perforada o muy caliente, detén el procedimiento de inmediato. No la cargues ni la presiones; retírala con cuidado en un lugar ventilado.</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-850 border border-slate-800">
+          <p class="font-semibold text-blue-300 mb-1">💧 Derrame de líquidos</p>
+          <p class="text-slate-300 leading-relaxed">NO enciendas ni conectes el cargador. Desconecta la batería cuanto antes y limpia residuos o sulfatación únicamente con alcohol isopropílico (90%+) antes de probar energía.</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-850 border border-slate-800">
+          <p class="font-semibold text-emerald-300 mb-1">💾 Respaldo de datos</p>
+          <p class="text-slate-300 leading-relaxed">Antes de formatear, reinstalar el sistema, actualizar BIOS o manipular un disco con ruidos mecánicos, rescata tus archivos importantes primero.</p>
+        </div>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-800 flex justify-end bg-slate-925">
+        <button id="ackSafetyModalBtn" type="button" class="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition">Entendido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-100 text-xs font-medium shadow-xl opacity-0 pointer-events-none transition-opacity duration-200"></div>
+
+  <script>
+    // =========================================================================
+    // STATE & LABELS
+    // =========================================================================
+    const DEVICE_LABELS = {
+      pc: 'PC de escritorio',
+      laptop: 'Laptop / portátil'
+    };
+
+    const SYMPTOM_LABELS = {
+      no_power: '1) No enciende nada',
+      no_display: '2) Enciende, sin imagen',
+      no_boot: '3) Da imagen, no entra al SO',
+      os_unstable: '4) Entra al SO, pero falla',
+      specific_part: '5) Falla componente específico',
+      accident: '6) Golpe, caída o líquido'
+    };
+
+    const TOOL_LABELS = {
+      A: 'A) Ninguna o básicas',
+      B: 'B) Mantenimiento / piezas',
+      C: 'C) Diagnóstico electrónico',
+      D: 'D) Taller de electrónica'
+    };
+
+    const TOOL_RANK = { A: 1, B: 2, C: 3, D: 4 };
+
+    const LEVEL_INFO = {
+      0: { badge: 'Triaje', desc: 'Responde las 4 preguntas iniciales para definir la ruta exacta.' },
+      1: { badge: 'Nivel 1', desc: 'Comprobaciones básicas y externas (energía, cables, periféricos).' },
+      2: { badge: 'Nivel 2', desc: 'Software, sistema operativo, drivers, SMART y BIOS/UEFI.' },
+      3: { badge: 'Nivel 3', desc: 'Hardware modular y aislamiento (Minimal Boot, RAM, CMOS).' },
+      4: { badge: 'Nivel 4', desc: 'Electrónica a nivel componente (mediciones, líneas de voltaje, BIOS).' },
+      5: { badge: 'Resuelto', desc: 'Diagnóstico completado con guía de repuestos y compatibilidad.' }
+    };
+
+    let state = null;
+    let historyStack = [];
+
+    function createInitialState() {
+      return {
+        phase: 'triage', // 'triage' | 'diag' | 'done'
+        triageStep: 1,
+        device: null,      // 'pc' | 'laptop'
+        symptom: null,     // key of SYMPTOM_LABELS
+        tools: null,       // 'A' | 'B' | 'C' | 'D'
+        backupNeeded: null,// true | false
+        level: 0,
+        currentNodeId: null,
+        discards: [],      // { text: string, status: 'ok' | 'fault' | 'info' }
+        messages: []       // { id, sender: 'bot'|'user', ... }
+      };
+    }
+
+    function cloneState(s) {
+      return JSON.parse(JSON.stringify(s));
+    }
+
+    function pushHistory() {
+      historyStack.push(cloneState(state));
+      if (historyStack.length > 40) historyStack.shift();
+      updateUndoButton();
+    }
+
+    function updateUndoButton() {
+      const btn = document.getElementById('undoStepBtn');
+      if (btn) btn.disabled = historyStack.length === 0;
+    }
+
+    function hasTools(minLevel) {
+      return (TOOL_RANK[state.tools] || 1) >= (TOOL_RANK[minLevel] || 1);
+    }
+
+    function addDiscard(text, status = 'ok') {
+      if (!text) return;
+      if (!state.discards.some(d => d.text === text)) {
+        state.discards.push({ text, status });
+      }
+    }
+
+    function summaryDiscards(fallback) {
+      if (!state.discards.length) return fallback;
+      const lastTwo = state.discards.slice(-2).map(d => d.text).join('; ');
+      return `Descartado/registrado: ${lastTwo}.`;
+    }
+
+    // =========================================================================
+    // DIAGNOSTIC NODES (PC & LAPTOP, LEVELS 1 TO 4, COMPATIBILITY & STOP RULES)
+    // =========================================================================
+    function getNode(nodeId) {
+      const isPC = state.device === 'pc';
+      const isAdv = hasTools('C');
+      const isMed = hasTools('B');
+      const backupWarn = state.backupNeeded
+        ? 'Tienes datos importantes sin respaldo: NO formatees ni reinstales sin rescatar archivos primero.'
+        : null;
+
+      const nodes = {
+        // =====================================================================
+        // SÍNTOMA 1: NO ENCIENDE NADA (PC)
+        // =====================================================================
+        pc_np_1: {
+          level: 1,
+          diagnosis: 'Sospechamos falta de alimentación externa o interruptor trasero de la fuente apagado. Aún no descartamos componentes internos.',
+          step: 'Verifica que el contacto de pared tenga corriente (prueba con una lámpara o cargador de celular), conecta el cable de poder directamente a la pared (sin regulador/multicontacto) y revisa que el interruptor trasero de la fuente de poder esté en posición "I" (encendido).',
+          observe: 'Si el equipo enciende o gira algún ventilador, el fallo era el cable/multicontacto. Si sigue completamente muerto, pasaremos a descartar periféricos en corto.',
+          options: [
+            { label: '¡Encendió! Era el multicontacto, el cable o el interruptor', discard: 'Falla de alimentación externa resuelta', next: 'res_external_power' },
+            { label: 'Sigue completamente muerto (sin luces ni ventiladores)', discard: 'Toma de corriente e interruptor trasero verificados', next: 'pc_np_2' },
+            { label: 'No tengo otro cable para probar ahora mismo', discard: 'Toma verificada, cable de poder pendiente', next: 'pc_np_2' }
+          ]
+        },
+        pc_np_2: {
+          level: 1,
+          diagnosis: `${summaryDiscards('Toma de corriente revisada.')} Un periférico USB en corto o carga estática acumulada puede bloquear la protección de la fuente.`,
+          safety: 'Desconecta el cable de corriente antes de tocar cables. No abras la fuente de poder bajo ninguna circunstancia.',
+          step: 'Desconecta TODOS los periféricos (teclado, mouse, USB, red, monitor) dejando solo el cable de corriente. Luego desconecta el cable de corriente, mantén presionado el botón de encendido por 20 segundos (drenaje residual), vuelve a conectar solo el cable de poder e intenta encender.',
+          observe: 'Si enciende sin periféricos, uno de ellos estaba en corto. Si no hace absolutamente nada, necesitamos revisar la fuente de poder y conexiones internas.',
+          options: [
+            { label: 'Encendió sin periféricos conectados', discard: 'Periférico externo o carga residual causaba bloqueo', next: 'res_usb_short' },
+            { label: 'Sigue sin dar ninguna señal de vida', discard: 'Periféricos descartados y drenaje residual hecho', next: isMed ? 'pc_np_3' : 'stop_need_tools_pc_np' },
+            { label: 'Hace un clic breve o los ventiladores giran 1 segundo y se apagan', discard: 'Se detecta intento de arranque / posible corto de protección', next: isMed ? 'pc_np_short_check' : 'stop_need_tools_pc_np' }
+          ]
+        },
+        pc_np_3: {
+          level: 3,
+          diagnosis: `${summaryDiscards('Externos descartados.')} Sospechamos de la fuente de poder, cables mal asentados o el botón de encendido del gabinete.`,
+          safety: 'Desconecta el cable de poder, toca una parte metálica del gabinete para descargar estática (ESD) y mantén el botón de encendido 15s. Prohibido abrir la fuente de poder.',
+          step: 'Abre la tapa lateral del gabinete y verifica visualmente que el conector grande de 24 pines (ATX) y el de 4/8 pines del procesador (CPU arriba a la izquierda) estén firmes. Revisa si hay algún LED de standby encendido en la placa madre al volver a conectar la corriente.',
+          observe: 'Un LED fijo en la placa indica que la fuente entrega 5VSB (energía en espera). Si no hay luz, puede ser la fuente o la placa.',
+          options: [
+            { label: 'Había un cable flojo; al ajustarlo encendió', discard: 'Conector interno flojo corregido', next: 'res_loose_cable' },
+            { label: 'Todo está firme y hay un LED encendido en la placa, pero no arranca al pulsar el botón', discard: '5VSB presente en placa; cables ATX/CPU firmes', next: 'pc_np_fpanel' },
+            { label: 'Todo está firme y NO hay ninguna luz en la placa', discard: 'Sin standby visible en placa madre', next: 'pc_np_psu_test' }
+          ]
+        },
+        pc_np_fpanel: {
+          level: 3,
+          diagnosis: 'La placa recibe energía en espera (standby), así que sospechamos del botón físico del gabinete o de la placa madre.',
+          safety: 'Trabaja con buena luz y evita tocar otros pines con el destornillador.',
+          step: 'Ubica los pines de encendido (PWR_SW / F_PANEL, usualmente abajo a la derecha de la placa). Desconecta el cablecito de "POWER SW" y haz un toque momentáneo (1 segundo) uniendo esos 2 pines con la punta metálica de un destornillador plano.',
+          observe: 'Si la PC arranca al puentear los pines, el botón del gabinete está dañado. Si no reacciona, probaremos la fuente aislada.',
+          options: [
+            { label: '¡Arrancó al puentear los pines!', discard: 'Botón de encendido del gabinete dañado', next: 'res_case_button' },
+            { label: 'No reaccionó nada al puentear los pines', discard: 'Botón del gabinete descartado', next: 'pc_np_psu_test' },
+            { label: 'No logro identificar los pines PWR_SW con seguridad', discard: 'Prueba de F_PANEL omitida', next: 'pc_np_psu_test' }
+          ]
+        },
+        pc_np_psu_test: {
+          level: 3,
+          diagnosis: 'Necesitamos aislar si la falla está en la fuente de poder o en la placa madre.',
+          safety: 'Desconecta la fuente de la corriente antes de desconectar cables. Nunca abras la carcasa de la fuente.',
+          step: isAdv
+            ? 'Desconecta el cable de 24 pines de la placa madre. Con un clip o puente aislado, une el pin PS_ON (cable verde, o pin 16 mirando el seguro arriba) con cualquier pin GND (negro adyacente). Conecta a la corriente, enciende el interruptor trasero y mide con tu multímetro los rieles 12V (amarillo), 5V (rojo) y 3.3V (naranja).'
+            : 'Desconecta el cable de 24 pines de la placa madre (y todos los demás cables de la fuente). Con un clip metálico doblado (o tester de fuente), une el pin del cable VERDE (PS_ON, pin 16) con un pin NEGRO (tierra) contiguo. Luego conecta la fuente a la pared y pon el interruptor trasero en "I".',
+          observe: 'Si el ventilador de la fuente gira (y voltajes estables si mediste), la fuente responde y el problema apunta a la placa madre o corto interno. Si no gira ni entrega voltaje, la fuente está dañada.',
+          options: [
+            { label: 'El ventilador de la fuente NO gira (o voltajes en 0V)', discard: 'Fuente de poder sin respuesta en prueba aislada', next: 'res_faulty_psu' },
+            { label: 'La fuente SÍ enciende y gira estable (voltajes OK)', discard: 'Fuente de poder funcional en prueba aislada', next: 'pc_np_short_check' },
+            { label: 'Prefiero no hacer el puente con clip', discard: 'Prueba puente PSU omitida', next: 'stop_psu_shop' }
+          ]
+        },
+        pc_np_short_check: {
+          level: 3,
+          diagnosis: 'La fuente intenta entregar energía o funciona aislada, pero al conectarla al equipo se protege o no arranca. Sospechamos corto en GPU, disco o placa madre.',
+          safety: 'Descarga estática (ESD) y desconecta la corriente antes de retirar piezas.',
+          step: 'Aplica "Arranque Mínimo" (Minimal Boot): desconecta discos (SATA/M.2), tarjeta gráfica dedicada (GPU), ventiladores extra y cables frontales USB. Deja conectada únicamente la placa madre (24 pines), procesador (4/8 pines) y 1 módulo de RAM. Intenta encender.',
+          observe: 'Si ahora enciende y se mantiene girando, uno de los componentes desconectados está en corto. Si sigue muerta o se apaga en 1 segundo, el corto está en la placa madre o VRM del CPU.',
+          options: [
+            { label: '¡Ahora sí encendió y se mantiene encendida!', discard: 'Arranque mínimo exitoso; falla en componente periférico interno', next: 'res_minimal_boot_found' },
+            { label: 'Sigue igual (muerta o se protege al instante)', discard: 'Arranque mínimo fallido; falla aislada a placa/VRM/CPU', next: isAdv ? 'pc_lvl4_vrm' : 'res_faulty_mobo_pc' },
+            { label: 'Al desconectar el cable CPU de 4/8 pines la placa sí gira', discard: 'Corto confirmado en línea de 12V del VRM de CPU', next: isAdv ? 'pc_lvl4_vrm' : 'res_faulty_mobo_pc' }
+          ]
+        },
+        pc_lvl4_vrm: {
+          level: 4,
+          diagnosis: 'Nivel 4 (Electrónica): El arranque mínimo falló. Sospechamos corto en fases VRM de CPU, MOSFET en corto o línea principal de la placa madre.',
+          safety: 'Realiza primero mediciones EN FRÍO (sin corriente ni pila CMOS) para evitar dañar el multímetro o provocar un arco.',
+          step: 'Con el equipo desconectado y multímetro en escala de resistencia (Ω) o continuidad: punta negra a tierra (chasis/tornillo) y punta roja en los pines de 12V del conector CPU (4/8 pines) y en las bobinas (inductores) alrededor del socket. Revisa también visualmente con lupa si hay MOSFETs fisurados o capacitores inflados.',
+          observe: 'Una resistencia menor a ~2-5 Ω en el conector 12V de CPU indica corto franco en un MOSFET de alta o capacitor cerámico de entrada. En las bobinas VCore hacia el CPU es normal baja resistencia (2–20 Ω), pero 0.0 Ω exactos indica corto.',
+          options: [
+            { label: 'Hay corto franco (0 Ω / pitido) en línea 12V CPU o componente quemado visible', discard: 'Corto confirmado en etapa VRM de placa madre', next: 'res_lvl4_mobo_repair' },
+            { label: 'No hay cortos en frío en 12V ni bobinas principales', discard: 'Sin cortos obvios en líneas de potencia', next: 'res_lvl4_bios_ec' },
+            { label: 'No tengo estación de calor ni repuestos SMD para intervenir la placa', discard: 'Límite de herramientas alcanzado en Nivel 4', next: 'res_faulty_mobo_pc' }
+          ]
+        },
+
+        // =====================================================================
+        // SÍNTOMA 1: NO ENCIENDE NADA (LAPTOP)
+        // =====================================================================
+        lap_np_1: {
+          level: 1,
+          diagnosis: 'Sospechamos del cargador, puerto de carga o bloqueo del controlador embebido (EC). Empezamos por lo externo sin desarmar nada.',
+          step: 'Revisa el cargador de punta a punta (que no esté pelado o doblado) y conéctalo a otra toma de corriente directa. Observa si enciende el LED del cargador (si tiene) y el LED de carga junto al puerto de la laptop. Mueve muy suavemente el conector para ver si parpadea.',
+          observe: 'Si el LED de carga enciende fijo, llega energía básica. Si parpadea al moverlo, el jack de carga está flojo. Si no enciende ninguna luz, puede ser el cargador o un corto interno.',
+          options: [
+            { label: 'Enciende el LED de carga en la laptop, pero no arranca al presionar encendido', discard: 'Cargador entrega energía; LED de carga activo', next: 'lap_np_2' },
+            { label: 'El LED de carga NO enciende nada (ni en la laptop ni señal de vida)', discard: 'Sin LED de carga con cargador conectado', next: 'lap_np_2' },
+            { label: 'El LED parpadea solo cuando muevo o inclino el cable en el puerto', discard: 'Falso contacto detectado en puerto/jack de carga', next: 'res_lap_dcjack' }
+          ]
+        },
+        lap_np_2: {
+          level: 1,
+          diagnosis: `${summaryDiscards('Cargador revisado externamente.')} Muchas laptops se bloquean por estática en el chip EC y reviven con un drenaje completo (Hard Reset).`,
+          step: 'Desconecta el cargador y cualquier cable USB/HDMI. Si la batería es removible por fuera, quítala. Mantén presionado el botón de encendido durante 30 segundos continuos (si tu modelo tiene un pequeño orificio de "Reset" abajo, presiónalo 15s con un clip). Luego conecta SOLO el cargador (sin batería si es extraíble) e intenta encender.',
+          observe: 'Si la laptop enciende, era un bloqueo del controlador EC o batería en corto. Si sigue sin responder, avanzaremos según tus herramientas.',
+          options: [
+            { label: '¡Encendió después del drenaje de 30 segundos!', discard: 'Bloqueo de estática/EC resuelto con hard reset', next: 'res_hard_reset_ok' },
+            { label: 'Sigue completamente muerta', discard: 'Hard reset / drenaje residual sin efecto', next: isAdv ? 'lap_np_check_charger_v' : (isMed ? 'lap_np_3' : 'stop_need_tools_lap_np') },
+            { label: 'El cargador hace un zumbido o su LED se apaga al conectarlo a la laptop', discard: 'El cargador se protege al conectar (indicio fuerte de corto en placa)', next: isAdv ? 'lap_lvl4_short' : 'res_lap_short_lab' }
+          ]
+        },
+        lap_np_check_charger_v: {
+          level: 4,
+          diagnosis: 'Tienes multímetro: antes de abrir la laptop, conviene verificar en 10 segundos si el cargador realmente entrega su voltaje nominal.',
+          step: 'Pon tu multímetro en Voltaje DC (20V o auto). Mide el conector del cargador (negro en el exterior metálico, rojo en el pin interior; si es USB-C PD sin trigger dará 5V o 0V hasta negociar). Compara con la etiqueta del cargador (usualmente 19V–20V).',
+          observe: 'Si marca 0V o un voltaje muy bajo/inestable (en cargador de barril), el cargador está muerto. Si marca ~19V–20V estables, el cargador sirve y la falla es interna.',
+          options: [
+            { label: 'El cargador marca 0V o voltaje muy bajo/inestable', discard: 'Cargador confirmado defectuoso con multímetro', next: 'res_faulty_charger' },
+            { label: 'El cargador entrega su voltaje correcto (~19V–20V) o es USB-C', discard: 'Cargador verificado OK con multímetro', next: 'lap_np_3' },
+            { label: 'Prefiero pasar directo a revisar dentro de la laptop', discard: 'Medición de cargador omitida', next: 'lap_np_3' }
+          ]
+        },
+        lap_np_3: {
+          level: 3,
+          diagnosis: `${summaryDiscards('Externos y drenaje revisados.')} Una batería interna en corto o un periférico interno puede impedir el encendido.`,
+          safety: 'Desconecta el cargador antes de abrir la tapa trasera. Si ves la batería inflada o caliente, DETENTE y no la presiones. Toca metal para descargar estática (ESD).',
+          step: 'Abre la tapa inferior y DESCONECTA primero el conector de la batería principal de la placa madre. Con la batería desconectada, mantén el botón de encendido 20 segundos. Luego conecta ÚNICAMENTE el cargador (sin batería) e intenta encender.',
+          observe: 'Si enciende sin batería, la batería estaba en corto o bloqueando el circuito de carga. Si sigue muerta, aislaremos componentes removibles.',
+          options: [
+            { label: '¡Encendió al desconectar la batería interna!', discard: 'Batería interna en corto o bloqueada', next: 'res_faulty_battery' },
+            { label: 'Sigue muerta incluso sin la batería conectada', discard: 'Prueba solo con cargador (sin batería) fallida', next: 'lap_np_4' },
+            { label: 'La batería está inflada o se ve daño físico/quemado adentro', discard: 'Daño físico o batería inflada detectada', next: 'res_battery_swollen' }
+          ]
+        },
+        lap_np_4: {
+          level: 3,
+          diagnosis: 'Sin batería sigue sin encender. Un módulo de RAM, SSD, tarjeta Wi-Fi o flex de teclado en corto puede bloquear la placa.',
+          safety: 'Desconecta el cargador antes de tocar cualquier componente.',
+          step: 'Retira temporalmente los módulos de RAM, el SSD/HDD y la tarjeta Wi-Fi. Si es posible, desconecta también la pila CMOS (si tiene) 1 minuto y vuelve a conectarla. Deja solo la placa con su disipador y conecta el cargador para ver si gira el ventilador o enciende algún LED.',
+          observe: 'Si logra encender luces o ventilador sin esos módulos, alguno de ellos tiene un corto. Si sigue 100% muerta, la falla es electrónica en la placa madre.',
+          options: [
+            { label: 'Ahora sí encendieron luces o el ventilador', discard: 'Corto aislado a un componente removible (RAM/SSD/Wi-Fi)', next: 'res_minimal_boot_found' },
+            { label: 'Sigue 100% muerta sin ningún componente extra', discard: 'Placa desnuda sin respuesta; falla a nivel componente', next: isAdv ? 'lap_lvl4_short' : 'res_lap_short_lab' },
+            { label: 'No puedo retirar la RAM porque viene soldada', discard: 'RAM soldada; SSD/Wi-Fi retirados sin cambios', next: isAdv ? 'lap_lvl4_short' : 'res_lap_short_lab' }
+          ]
+        },
+        lap_lvl4_short: {
+          level: 4,
+          diagnosis: 'Nivel 4 (Electrónica): Falla aislada a la motherboard. Debemos verificar cortos en la línea principal (B+ / ~19V) y fuentes Always (3.3V y 5V).',
+          safety: 'Empieza SIEMPRE en frío (sin cargador ni batería). Ten precaución al medir en caliente para no hacer corto con las puntas.',
+          step: 'En frío (multímetro en resistencia/continuidad, negro a tierra): mide la resistencia a tierra en la resistencia shunt de entrada (R010/R020 tras los MOSFETs de entrada, línea B+) y en las bobinas de 3.3V y 5V Always. Luego, si no hay corto franco (<5 Ω), conecta el cargador y mide si hay ~19V después de los 2 MOSFETs de entrada y si aparecen 3.3V/5V en sus bobinas.',
+          observe: 'Corto en B+ apunta a un capacitor cerámico o MOSFET en corto (ideal inyectar 1V con fuente de laboratorio si tienes Nivel D). Si hay 19V en entrada pero faltan 3.3V/5V, revisar IC step-down o señal de habilitación del EC.',
+          options: [
+            { label: 'Hay corto a tierra en línea B+ (19V) o en bobina 3.3V/5V', discard: 'Corto en línea de potencia confirmado con multímetro', next: 'res_lvl4_mobo_repair' },
+            { label: 'Hay 19V en B+ y 3.3V/5V Always presentes, pero no reacciona al botón', discard: 'Líneas Always presentes; sospecha de EC/BIOS o botón', next: 'res_lvl4_bios_ec' },
+            { label: 'Se quedan 19V antes del primer MOSFET de entrada (no pasan a B+)', discard: 'Bloqueo en etapa de entrada / IC charger / MOSFETs', next: 'res_lvl4_mobo_repair' }
+          ]
+        },
+
+        // =====================================================================
+        // SÍNTOMA 2: ENCIENDE PERO NO DA IMAGEN (PC)
+        // =====================================================================
+        pc_nd_1: {
+          level: 1,
+          diagnosis: 'El equipo recibe energía y enciende ventiladores, pero no hay señal de video. Primero descartamos cables, monitor y error común de puerto de video.',
+          step: 'Verifica 3 cosas externas: 1) Que el monitor esté encendido y en la entrada correcta (HDMI/DP). 2) Si tu PC tiene tarjeta gráfica dedicada (GPU horizontal abajo), que el cable del monitor esté conectado a la GPU y NO a los puertos verticales de la placa madre. 3) Si puedes, prueba otro cable o conecta la PC a una TV.',
+          observe: 'Si aparece imagen al cambiar de puerto o cable, el fallo era externo. Si sigue en negro ("Sin señal"), revisaremos señales internas de diagnóstico.',
+          options: [
+            { label: '¡Dio imagen! El cable estaba en la placa o el cable/monitor fallaba', discard: 'Falla de conexión de video externa resuelta', next: 'res_video_cable_ok' },
+            { label: 'Sigue en "Sin señal" y el cable está bien conectado', discard: 'Monitor y cable de video verificados', next: 'pc_nd_2' },
+            { label: 'Escucho pitidos (beeps) o veo una luz roja/naranja fija dentro del gabinete', discard: 'Señales de diagnóstico (beeps/LEDs EZ Debug) detectadas', next: 'pc_nd_2' }
+          ]
+        },
+        pc_nd_2: {
+          level: 3,
+          diagnosis: `${summaryDiscards('Video externo descartado.')} Las placas modernas indican exactamente qué componente falla mediante LEDs (CPU, DRAM, VGA, BOOT) o pitidos.`,
+          step: 'Observa el interior de la placa madre (usualmente cerca de los conectores de RAM o 24 pines) mientras está encendida: ¿hay algún LED fijo etiquetado como CPU, DRAM, VGA o BOOT? Además, pulsa la tecla "Bloq Mayús" (Caps Lock) en el teclado para ver si su luz enciende y apaga.',
+          observe: 'Si Caps Lock responde, la PC SÍ arrancó y el problema es solo de video (GPU/monitor). Si no responde y hay un LED fijo en DRAM o CPU, sabemos exactamente dónde atacar.',
+          options: [
+            { label: 'Caps Lock SÍ enciende/apaga (el sistema responde, solo no hay video)', discard: 'POST exitoso (Caps Lock activo); falla exclusiva de video/GPU', next: isMed ? 'pc_nd_gpu' : 'stop_need_tools_pc_nd' },
+            { label: 'Caps Lock NO responde (o LED fijo en DRAM / 3 pitidos / sin LEDs)', discard: 'No completa POST; sospecha principal en RAM o CMOS', next: isMed ? 'pc_nd_ram' : 'stop_need_tools_pc_nd' },
+            { label: 'LED fijo en CPU o VGA', discard: 'LED de diagnóstico activo en placa madre', next: isMed ? 'pc_nd_ram' : 'stop_need_tools_pc_nd' }
+          ]
+        },
+        pc_nd_ram: {
+          level: 3,
+          diagnosis: 'La causa #1 de "enciende sin imagen" en PC es un módulo de RAM mal asentado o sucio, seguido por configuración corrupta de CMOS.',
+          safety: 'Apaga y desconecta la PC de la corriente. Toca metal del gabinete (ESD) y mantén el botón de encendido 15 segundos antes de tocar la RAM.',
+          step: 'Retira TODOS los módulos de memoria RAM abriendo los seguros laterales. Limpia suavemente los contactos dorados con un borrador blanco limpio (sin dejar residuos) o alcohol isopropílico. Coloca ÚNICAMENTE 1 módulo de RAM bien presionado hasta que haga "clic" en la ranura 2 (A2) y prueba encender.',
+          observe: 'Si da imagen, prueba el segundo módulo para ver cuál fallaba. Si no da imagen, prueba ese mismo módulo en otra ranura.',
+          options: [
+            { label: '¡Dio imagen con 1 módulo de RAM!', discard: 'RAM sucia o módulo/ranura defectuosa identificada', next: 'res_ram_issue' },
+            { label: 'Probé cada módulo y ranura por separado y sigue sin imagen', discard: 'Módulos de RAM probados individualmente sin imagen', next: 'pc_nd_cmos' },
+            { label: 'Al quitar toda la RAM la placa NO emite pitidos ni cambia el LED', discard: 'Sin reacción de placa ante ausencia de RAM', next: 'pc_nd_cmos' }
+          ]
+        },
+        pc_nd_cmos: {
+          level: 3,
+          diagnosis: 'RAM descartada por limpieza/ranura. Ahora reiniciaremos la configuración de BIOS (CMOS) y probaremos video sin tarjeta dedicada si tu CPU tiene gráficos integrados.',
+          safety: 'Desconecta el cable de corriente y drena energía 15 segundos antes de retirar la pila o la GPU.',
+          step: 'Retira la pila redonda plateada (CR2032) de la placa madre durante 3 minutos (o puentea los pines JBAT1/CLR_CMOS por 10s). Vuelve a ponerla. Si tienes GPU dedicada y tu procesador tiene gráficos integrados, retira la GPU y conecta el monitor a la placa madre. Enciende y espera hasta 60 segundos (reentrenamiento de RAM).',
+          observe: 'Si da imagen al quitar la GPU, la tarjeta gráfica está dañada o mal alimentada. Si sigue igual, el problema apunta a placa madre, CPU o BIOS corrupta.',
+          options: [
+            { label: '¡Dio imagen después del reset CMOS!', discard: 'Configuración CMOS/BIOS corrupta resuelta', next: 'res_cmos_ok' },
+            { label: 'Dio imagen al quitar la tarjeta gráfica dedicada (GPU)', discard: 'GPU dedicada confirmada como origen de falla', next: 'res_faulty_gpu' },
+            { label: 'Sigue encendiendo ventiladores pero sin imagen', discard: 'CMOS reseteado y arranque mínimo sin video', next: isAdv ? 'res_lvl4_bios_ec' : 'res_faulty_mobo_pc' }
+          ]
+        },
+        pc_nd_gpu: {
+          level: 3,
+          diagnosis: 'Caps Lock responde, lo que confirma que la PC sí inicia, pero la salida de video falla.',
+          safety: 'Desconecta la corriente y descarga estática antes de manipular la tarjeta gráfica.',
+          step: 'Revisa que los cables de alimentación PCIe (6 u 8 pines) de la tarjeta gráfica estén bien conectados. Retira la GPU del puerto PCIe (presionando el seguro trasero), limpia sus contactos y vuelve a instalarla firmemente. Si tu CPU tiene gráficos integrados, prueba también sin la GPU.',
+          observe: 'Si da imagen al reasentarla, era falso contacto. Si solo da imagen con los gráficos integrados de la placa, la GPU dedicada está fallando.',
+          options: [
+            { label: 'Dio imagen al reasentar la GPU o ajustar el cable PCIe', discard: 'Falso contacto en GPU/PCIe resuelto', next: 'res_loose_cable' },
+            { label: 'Solo da imagen con los gráficos integrados (sin la GPU)', discard: 'Falla confirmada en tarjeta gráfica dedicada', next: 'res_faulty_gpu' },
+            { label: 'Sigue sin imagen incluso probando otra salida', discard: 'Falla persistente de salida de video', next: 'pc_nd_cmos' }
+          ]
+        },
+
+        // =====================================================================
+        // SÍNTOMA 2: ENCIENDE PERO NO DA IMAGEN (LAPTOP)
+        // =====================================================================
+        lap_nd_1: {
+          level: 1,
+          diagnosis: 'La laptop enciende luces/ventilador pero la pantalla está negra. Primero debemos separar si el fallo es la pantalla/backlight o si la placa no completa el arranque (POST).',
+          step: 'Haz dos pruebas rápidas: 1) Conecta la laptop a un monitor externo o TV por HDMI/VGA y pulsa Win + P (o la tecla Fn de proyección). 2) Alumbra la pantalla negra de la laptop muy de cerca con la linterna de tu celular para ver si se distingue una imagen muy tenue al fondo.',
+          observe: 'Si da imagen en el monitor externo (o ves imagen tenue con la linterna), la placa funciona y el problema es la pantalla, el flex de video o el circuito de backlight.',
+          options: [
+            { label: 'SÍ dio imagen en el monitor externo (o se ve muy tenue con linterna)', discard: 'Placa madre arranca OK; falla aislada a pantalla/flex/backlight', next: 'res_lap_display_fault' },
+            { label: 'NO da imagen ni en externo ni con linterna', discard: 'Sin salida de video externa ni backlight', next: 'lap_nd_2' },
+            { label: 'No tengo monitor externo, pero Caps Lock parpadea con un patrón repetitivo', discard: 'Código de parpadeo Caps Lock detectado (error POST)', next: 'lap_nd_2' }
+          ]
+        },
+        lap_nd_2: {
+          level: 1,
+          diagnosis: `${summaryDiscards('Sin video externo.')} Probaremos un drenaje completo (Hard Reset) para descartar bloqueo de firmware/EC.`,
+          step: 'Apaga la laptop manteniendo el botón de encendido 10 segundos. Desconecta el cargador y periféricos. Mantén presionado el botón de encendido durante 30 segundos completos. Vuelve a conectar el cargador y enciende (observa si Caps Lock enciende al presionarlo o parpadea en patrón).',
+          observe: 'Si da imagen, era un cuelgue de suspensión/EC. Si sigue negra, toca pasar a Nivel 3 (RAM y aislamiento interno).',
+          options: [
+            { label: '¡Volvió la imagen tras el drenaje de 30s!', discard: 'Bloqueo de suspensión/EC resuelto', next: 'res_hard_reset_ok' },
+            { label: 'Sigue encendiendo pero sin imagen', discard: 'Hard reset sin efecto en video', next: isMed ? 'lap_nd_ram' : 'stop_need_tools_lap_nd' },
+            { label: 'El LED de Caps Lock parpadea en patrón (ej. 2 o 3 veces)', discard: 'Código de error de RAM/BIOS por Caps Lock', next: isMed ? 'lap_nd_ram' : 'stop_need_tools_lap_nd' }
+          ]
+        },
+        lap_nd_ram: {
+          level: 3,
+          diagnosis: 'La causa más frecuente de pantalla negra sin video externo en laptop es un módulo de RAM SODIMM sucio o dañado, o una BIOS bloqueada.',
+          safety: 'Desconecta el cargador. Abre la tapa trasera y DESCONECTA la batería interna antes de tocar la RAM. Descarga estática (ESD).',
+          step: 'Con la batería desconectada, retira los módulos de RAM SODIMM, limpia los contactos dorados con borrador blanco o alcohol isopropílico y prueba encender SOLO con 1 módulo (probando ambas ranuras) y solo con el cargador conectado.',
+          observe: 'Si da imagen, el problema era el otro módulo o falso contacto. Si sigue sin imagen (o tu RAM es soldada), desconectaremos SSD y pila CMOS.',
+          options: [
+            { label: '¡Dio imagen al limpiar o cambiar de ranura la RAM!', discard: 'Falla de RAM SODIMM resuelta/identificada', next: 'res_ram_issue' },
+            { label: 'Sigue igual sin imagen (o mi RAM viene soldada a la placa)', discard: 'RAM verificada/soldada; sin imagen', next: 'lap_nd_cmos' },
+            { label: 'El ventilador gira al máximo pero no muestra nada', discard: 'Ventilador al 100% sin POST (sospecha BIOS/GPU)', next: 'lap_nd_cmos' }
+          ]
+        },
+        lap_nd_cmos: {
+          level: 3,
+          diagnosis: 'RAM descartada. Intentaremos un reseteo completo de CMOS y arranque mínimo sin discos ni tarjeta Wi-Fi.',
+          safety: 'Desconecta el cargador y la batería antes de retirar piezas.',
+          step: 'Desconecta el SSD/HDD, la tarjeta Wi-Fi y la pila CMOS pequeña (si tiene). Mantén el botón de encendido 20 segundos. Vuelve a conectar únicamente la pila CMOS (si tenía) y el cargador, y enciende esperando hasta 60 segundos.',
+          observe: 'Si aparece el logo o entra a BIOS, el disco o la tarjeta Wi-Fi estaban bloqueando el POST. Si sigue negra, es falla de chip BIOS/EC o circuito de placa madre.',
+          options: [
+            { label: '¡Apareció el logo / entró a BIOS sin el disco o Wi-Fi!', discard: 'Periférico interno (SSD o Wi-Fi) bloqueaba el POST', next: 'res_minimal_boot_found' },
+            { label: 'Sigue sin imagen tras reset CMOS y arranque mínimo', discard: 'Arranque mínimo y CMOS sin video', next: isAdv ? 'res_lvl4_bios_ec' : 'res_lap_short_lab' },
+            { label: 'Al mover la tapa/bisagra parpadea un poco la pantalla', discard: 'Falla mecánica en cable flex de video', next: 'res_lap_display_fault' }
+          ]
+        },
+
+        // =====================================================================
+        // SÍNTOMA 3: DA IMAGEN, NO ENTRA AL SISTEMA OPERATIVO
+        // =====================================================================
+        nb_1: {
+          level: 2,
+          diagnosis: 'El hardware básico de video y arranque funciona (hay POST). Sospechamos de falla en el disco (SSD/HDD), sistema operativo corrupto o configuración de BIOS/UEFI.',
+          safety: backupWarn,
+          step: 'Enciende el equipo y observa exactamente qué mensaje aparece en pantalla (o entra a la BIOS presionando repetidamente F2, Supr/Del, F10 o Esc al encender) y busca la sección "Storage / Boot / Main" para ver si aparece el nombre de tu disco duro o SSD.',
+          observe: 'Si el disco NO aparece en BIOS, es desconexión física o disco dañado. Si SÍ aparece en BIOS, es corrupción del arranque, orden de boot o sectores dañados.',
+          options: [
+            { label: 'El disco SÍ aparece en BIOS (o dice "Inaccessible Boot Device" / bucle de reinicio)', discard: 'Disco detectado en BIOS; falla lógica o sectores', next: 'nb_2_detected' },
+            { label: 'El disco NO aparece en BIOS ("No Bootable Device" / "Insert boot media")', discard: 'Disco no detectado en BIOS/UEFI', next: isMed ? 'nb_3_physical' : 'res_faulty_storage' },
+            { label: 'Escucho clics o chasquidos metálicos repetitivos viniendo del disco', discard: 'Ruido mecánico crítico en disco duro (posible daño de cabezales)', next: 'res_hdd_clicking' }
+          ]
+        },
+        nb_2_detected: {
+          level: 2,
+          diagnosis: 'Buena señal: la placa detecta físicamente el disco. Antes de reparar Windows, verificaremos 3 ajustes clave en BIOS/UEFI.',
+          safety: backupWarn,
+          step: 'Dentro de la BIOS/UEFI verifica: 1) Que la fecha y hora sean correctas (si están en 2000/2015, la pila CMOS se agotó y reseteó opciones). 2) Que el modo SATA/Storage (AHCI vs RAID/VMD) y el modo de arranque (UEFI vs Legacy/CSM) coincidan con tu instalación. 3) Guarda cambios (F10) y prueba arrancar.',
+          observe: 'Si entra al sistema, solo se había desconfigurado la BIOS. Si sigue en bucle o pantalla azul de arranque, pasaremos a recuperación / respaldo con USB.',
+          options: [
+            { label: '¡Entró al sistema tras corregir el modo UEFI/AHCI o el orden de arranque!', discard: 'Configuración BIOS/UEFI corregida', next: 'res_bios_boot_ok' },
+            { label: 'La BIOS está bien configurada, pero sigue sin entrar a Windows', discard: 'Ajustes BIOS descartados; falla de SO o salud del disco', next: 'nb_2_recovery' },
+            { label: 'La fecha/hora se reinicia cada vez que apago el equipo', discard: 'Pila CMOS agotada detectada', next: 'res_cmos_battery' }
+          ]
+        },
+        nb_2_recovery: {
+          level: 2,
+          diagnosis: 'El sistema operativo no logra arrancar. Separaremos si es Windows dañado o un SSD/HDD muriendo, protegiendo tus datos.',
+          safety: state.backupNeeded
+            ? 'IMPORTANTE: Como tienes datos sin respaldo, NO elijas "Restablecer quitando archivos" ni formatees. Usa un USB con Linux Live (ej. Ubuntu) para copiar tus archivos a otro disco primero.'
+            : 'Puedes intentar Reparación de inicio de Windows sin problema.',
+          step: state.backupNeeded
+            ? 'Crea en otra computadora un USB booteable con Ubuntu (Linux Live) o Hiren’s BootCD PE, arranca desde el USB ("Probar sin instalar"), verifica si puedes ver tus carpetas para respaldarlas y revisa la salud SMART del disco (app "Discos" / CrystalDiskInfo).'
+            : 'Arranca en el Entorno de Recuperación de Windows (enciende y fuerza apagado 2 veces al ver el logo, o usa un USB de instalación de Windows → "Reparar el equipo" → Solucionar problemas → Reparación de inicio / Símbolo del sistema: `sfc /scannow` y `chkdsk C: /f`).',
+          observe: 'Si Linux Live muestra errores SMART críticos o el disco se congela al leer, el SSD/HDD está muriendo. Si el disco está sano (SMART OK), el fallo es solo de Windows.',
+          options: [
+            { label: 'Reparación de inicio funcionó y ya entra al sistema', discard: 'Arranque de Windows reparado exitosamente', next: 'res_os_repaired' },
+            { label: 'El disco está sano (SMART OK), pero Windows sigue dañado', discard: 'Hardware sano; corrupción severa de sistema operativo', next: 'res_reinstall_os' },
+            { label: 'El disco marca error SMART, sectores reasignados o no deja leer archivos', discard: 'Falla física/SMART confirmada en almacenamiento', next: 'res_faulty_storage' }
+          ]
+        },
+        nb_3_physical: {
+          level: 3,
+          diagnosis: 'El disco no aparece en BIOS. Puede ser un cable SATA suelto, un SSD M.2 mal asentado o muerte súbita del controlador del SSD.',
+          safety: 'Desconecta el equipo de la corriente (y la batería en laptop) y descarga estática (ESD) antes de abrir.',
+          step: isPC
+            ? 'Abre el gabinete. Si es disco SATA, desconecta y vuelve a conectar tanto el cable de datos SATA (en placa y disco) como el cable de energía de la fuente; prueba otro puerto SATA. Si es M.2 NVMe, quita el tornillo, retíralo, limpia el contacto y vuelve a insertarlo firme.'
+            : 'Abre la tapa inferior, desconecta la batería y reasienta el SSD M.2 (o disco SATA de 2.5"). Verifica que el conector no esté flojo ni doblado. Reconecta batería y revisa en BIOS.',
+          observe: 'Si aparece en BIOS al reasentarlo, era falso contacto. Si sigue invisible (incluso en otro puerto o carcasa USB), el disco falleció.',
+          options: [
+            { label: '¡Apareció en BIOS y arrancó al reconectarlo!', discard: 'Falso contacto en disco resuelto', next: 'res_loose_cable' },
+            { label: 'Sigue sin aparecer en BIOS tras reasentarlo', discard: 'Disco invisible incluso reasentado; unidad dañada', next: 'res_faulty_storage' },
+            { label: 'Ahora aparece en BIOS, pero igual no entra a Windows', discard: 'Disco detectado tras reconexión; falla lógica restante', next: 'nb_2_recovery' }
+          ]
+        },
+
+        // =====================================================================
+        // SÍNTOMA 4: ENTRA AL SISTEMA, PERO FALLA
+        // =====================================================================
+        os_1: {
+          level: 2,
+          diagnosis: 'El equipo logra iniciar sesión, lo que descarta fallas críticas de arranque. Necesitamos clasificar el comportamiento exacto para ir directo a la causa.',
+          step: 'Selecciona cuál de estos síntomas describe mejor lo que ocurre cuando usas el equipo:',
+          observe: 'Cada síntoma apunta a un subsistema distinto (enfriamiento, RAM/drivers, disco duro o fuente de poder).',
+          options: [
+            { label: 'Se calienta mucho, el ventilador suena fuerte y se apaga de golpe', discard: 'Síntoma clasificado: sobrecalentamiento / apagado térmico', next: 'os_heat' },
+            { label: 'Da pantallazo azul (BSOD) o se congela por completo', discard: 'Síntoma clasificado: BSOD / congelamiento', next: 'os_bsod' },
+            { label: 'Va extremadamente lenta (tarda minutos en abrir todo, disco al 100%)', discard: 'Síntoma clasificado: lentitud extrema', next: 'os_slow' }
+          ]
+        },
+        os_heat: {
+          level: 2,
+          diagnosis: 'Sospechamos sobrecalentamiento (thermal throttling o apagado por protección térmica >95–100 °C).',
+          step: 'Instala una herramienta gratuita como HWiNFO64 o Core Temp y observa la temperatura del procesador (CPU) en reposo y al abrir un video o programa pesado. Revisa también con la mano si sale aire caliente por las rejillas y si el ventilador gira libremente.',
+          observe: 'Más de 65 °C en reposo o más de 90–95 °C bajo carga ligera confirman problema térmico (polvo obstruido, pasta térmica reseca o ventilador atascado).',
+          options: [
+            { label: 'Temperaturas muy altas (>85–95 °C) o ventilador obstruido/no gira', discard: 'Sobrecalentamiento confirmado por sensores', next: isMed ? 'res_thermal_maintenance' : 'stop_need_tools_thermal' },
+            { label: 'Las temperaturas son normales (<70 °C), pero igual se apaga de golpe', discard: 'Temperaturas normales; sospecha de energía/fuente o VRM', next: isPC ? 'res_psu_unstable' : 'os_bsod' },
+            { label: 'Se apaga antes de que pueda abrir el programa', discard: 'Apagado térmico severo en segundos', next: isMed ? 'res_thermal_maintenance' : 'stop_need_tools_thermal' }
+          ]
+        },
+        os_bsod: {
+          level: 2,
+          diagnosis: 'Los pantallazos azules (BSOD) suelen venir de drivers corruptos, memoria RAM con errores o almacenamiento defectuoso.',
+          step: 'Haz dos revisiones en Windows: 1) Presiona Win + R, escribe `mdsched.exe` y elige "Reiniciar ahora y comprobar si existen problemas" (Diagnóstico de memoria RAM). 2) Si anotas el código del pantallazo azul (ej. MEMORY_MANAGEMENT, VIDEO_TDR_FAILURE, CRITICAL_PROCESS_DIED), puedes escribirlo en el chat.',
+          observe: 'Si la prueba de memoria reporta errores de hardware, tienes un módulo RAM dañado. Si sale limpia, revisaremos Modo Seguro y salud del disco.',
+          options: [
+            { label: 'El diagnóstico de memoria reportó errores de hardware', discard: 'Errores confirmados en memoria RAM', next: isMed ? 'pc_nd_ram' : 'res_ram_issue' },
+            { label: 'La memoria RAM salió sin errores, pero sigue fallando', discard: 'RAM descartada por prueba lógica', next: 'os_slow' },
+            { label: 'En Modo Seguro NO falla (solo falla en Windows normal)', discard: 'Estable en Modo Seguro; falla de driver o software', next: 'res_driver_conflict' }
+          ]
+        },
+        os_slow: {
+          level: 2,
+          diagnosis: 'Lentitud extrema o congelamientos suelen deberse a un disco duro mecánico (HDD) saturado al 100%, un SSD muriendo o falta de RAM.',
+          safety: backupWarn,
+          step: 'Abre el Administrador de tareas (Ctrl + Shift + Esc) → pestaña "Rendimiento". Observa si el Disco está clavado al 100% constantemente, o la RAM/CPU al 95–100%. Además, revisa la salud SMART del disco con CrystalDiskInfo (o en CMD: `wmic diskdrive get status`).',
+          observe: 'Estado SMART "Riesgo" o "Malo" significa que debes respaldar y cambiar el disco ya. Si es un HDD antiguo sano al 100%, actualizar a SSD soluciona el cuello de botella.',
+          options: [
+            { label: 'El disco marca Riesgo/Malo en SMART o se traba al 100% con ruidos', discard: 'Almacenamiento degradado confirmado', next: 'res_faulty_storage' },
+            { label: 'El disco es un HDD sano pero vive al 100% (o solo tengo 4GB de RAM)', discard: 'Cuello de botella de hardware (HDD/RAM insuficiente)', next: 'res_upgrade_ssd_ram' },
+            { label: 'El disco está bien, pero un proceso o Windows consume toda la CPU/RAM', discard: 'Hardware sano; saturación de software/malware', next: 'res_driver_conflict' }
+          ]
+        },
+
+        // =====================================================================
+        // SÍNTOMA 5: FALLA COMPONENTE ESPECÍFICO
+        // =====================================================================
+        sp_1: {
+          level: 1,
+          diagnosis: 'El equipo funciona en general, pero falla un subsistema específico. Vamos a aislar software vs. hardware para esa pieza.',
+          step: '¿Qué componente específico está presentando la falla?',
+          observe: 'Cada componente tiene una prueba rápida externa o de software antes de abrir el equipo.',
+          options: [
+            { label: 'Teclado o Touchpad (no responden o escriben solos)', discard: 'Componente afectado: Teclado / Touchpad', next: 'sp_kb' },
+            { label: 'Pantalla (rayas, parpadeo, brillo muerto o manchas)', discard: 'Componente afectado: Pantalla', next: 'res_lap_display_fault' },
+            { label: 'Wi-Fi, Bluetooth, USB o Audio', discard: 'Componente afectado: Conectividad / Puertos / Audio', next: 'sp_io' }
+          ]
+        },
+        sp_kb: {
+          level: 2,
+          diagnosis: 'Debemos descartar si el teclado/touchpad está deshabilitado por software/tecla Fn o si el flex/teclado físico está dañado.',
+          step: 'Conecta un teclado o mouse USB externo para confirmar que puedes controlar el equipo. Luego entra a la BIOS (al encender) y prueba si las flechas del teclado integrado funcionan ahí. Si es touchpad, revisa las teclas Fn (ej. Fn + F5/F7/F9) que bloquean el touchpad.',
+          observe: 'Si el teclado falla incluso dentro de la BIOS, el problema es 100% físico (flex flojo o membrana dañada). Si funciona en BIOS pero no en Windows, es un driver.',
+          options: [
+            { label: 'Falla incluso dentro de la BIOS (y un USB externo sí funciona)', discard: 'Falla física confirmada en teclado integrado', next: 'res_faulty_keyboard' },
+            { label: 'En la BIOS sí funciona (solo falla dentro de Windows)', discard: 'Hardware teclado OK; problema de driver en Windows', next: 'res_driver_conflict' },
+            { label: 'Algunas teclas se quedan pegadas o escriben caracteres raros tras un golpe/salpicadura', discard: 'Teclado en corto / membrana dañada', next: 'res_faulty_keyboard' }
+          ]
+        },
+        sp_io: {
+          level: 2,
+          diagnosis: 'Las fallas de Wi-Fi, USB o audio suelen originarse en drivers corruptos, ahorro de energía o un módulo M.2/puerto físico suelto.',
+          step: 'Abre el Administrador de dispositivos (clic derecho en el menú Inicio → Administrador de dispositivos). Busca tu componente (Adaptadores de red, Sonido o Controladoras USB) y revisa si tiene un triángulo amarillo (código 10/43) o si desapareció por completo de la lista.',
+          observe: 'Triángulo amarillo suele resolverse reinstalando el driver oficial del fabricante. Si desapareció por completo (ni en dispositivos ocultos), puede estar desconectado o dañado físicamente.',
+          options: [
+            { label: 'Aparece con triángulo amarillo o código de error', discard: 'Dispositivo detectado con error de controlador', next: 'res_driver_conflict' },
+            { label: 'Desapareció por completo (no aparece ni en dispositivos ocultos)', discard: 'Módulo no detectado por el bus PCIe/USB', next: isMed ? 'res_io_hardware' : 'stop_need_tools_io' },
+            { label: 'El puerto USB está físicamente flojo, doblado o hace chispa', discard: 'Daño mecánico en puerto USB', next: 'res_io_hardware' }
+          ]
+        },
+
+        // =====================================================================
+        // SÍNTOMA 6: GOLPE, CAÍDA O DERRAME DE LÍQUIDO
+        // =====================================================================
+        acc_1: {
+          level: 1,
+          diagnosis: 'Los accidentes físicos requieren protocolos distintos según haya sido líquido (riesgo de corto/corrosión inmediata) o golpe (desconexión/rotura mecánica).',
+          safety: 'Si hubo derrame de líquido: NO la enciendas ni conectes el cargador. Cada segundo con energía acelera la corrosión electrolítica.',
+          step: 'Indícame qué tipo de accidente sufrió el equipo:',
+          observe: 'Actuaremos de inmediato según el riesgo eléctrico o mecánico.',
+          options: [
+            { label: 'Derrame de líquido (agua, café, refresco, etc.)', discard: 'Incidente: Derrame de líquido', next: 'acc_liquid' },
+            { label: 'Golpe o caída (ahora no enciende o no da imagen)', discard: 'Incidente: Golpe o caída', next: 'acc_drop' },
+            { label: 'Golpe o caída (enciende pero la pantalla está rota o hace ruidos raros)', discard: 'Incidente: Golpe con daño visible/sonoro', next: 'acc_drop_visible' }
+          ]
+        },
+        acc_liquid: {
+          level: 3,
+          diagnosis: 'EMERGENCIA POR LÍQUIDO: El mayor enemigo no es el agua en sí, sino la electricidad pasando por la placa húmeda y los residuos minerales/azúcares que sulfatan los pines.',
+          safety: 'PROHIBIDO encender, cargar o usar secadora de cabello (derrite teclas y empuja líquido bajo chips BGA). Tampoco sirve meterla en arroz.',
+          step: isMed
+            ? 'Desconecta el cargador, abre el equipo de inmediato y DESCONECTA la batería. Inspecciona dónde llegó el líquido y limpia toda zona húmeda o con manchas blancas/verdes (sulfatación) usando alcohol isopropílico al 90%+ y un cepillo suave antiestático. Deja secar completamente 24 horas antes de reconectar energía.'
+            : 'Apaga el equipo manteniendo el botón 10s, desconecta el cargador, ponla boca abajo en forma de "V" (carpa) sobre toallas absorbentes y NO la enciendas. Sin destornilladores para desconectar la batería y limpiar con alcohol isopropílico, no es seguro probar energía.',
+          observe: 'Si limpias a tiempo antes de que se sulfate o haga corto, hay alta probabilidad de rescate. Si ya echó humo o se intentó encender mojada, requerirá revisión a nivel componente.',
+          options: [
+            { label: 'Ya desconecté batería, limpié con alcohol isopropílico y secó >24h', discard: 'Limpieza de líquido completada con alcohol isopropílico', next: isPC ? 'pc_np_2' : 'lap_np_3' },
+            { label: 'No tengo herramientas para abrirla y desconectar la batería', discard: 'Sin herramientas para limpieza interna de líquido', next: 'res_liquid_lab' },
+            { label: 'Ya se intentó encender mojada y olía a quemado / no responde', discard: 'Posible corto post-derrame; requiere laboratorio', next: 'res_liquid_lab' }
+          ]
+        },
+        acc_drop: {
+          level: 3,
+          diagnosis: 'Tras un golpe o caída, lo más común es que se haya soltado un módulo de RAM, el disco, el cable flex de pantalla o un conector de energía.',
+          safety: 'Antes de abrir, desconecta corriente (y batería en laptop) y descarga estática (ESD). Si escuchas piezas sueltas adentro, no la enciendas hasta retirarlas.',
+          step: isMed
+            ? 'Abre el equipo e inspecciona visualmente si hay tornillos sueltos, plástico roto presionando la placa, disipador desprendido o módulos (RAM/SSD/GPU/flex) desencajados. Reasienta firmemente la RAM y el almacenamiento, y revisa que no haya grietas en la placa madre.'
+            : 'Revisa externamente que no haya bisagras forzando la pantalla ni puertos aplastados. Si la laptop enciende luces pero no da imagen, prueba conectarla a un monitor externo por HDMI.',
+          observe: 'Si un módulo se había salido de su ranura, al reasentarlo volverá a funcionar. Si hay grieta en la placa o ruido metálico en el disco, detén las pruebas.',
+          options: [
+            { label: 'Encontré la RAM, GPU o un cable suelto; al reasentarlo volvió a funcionar', discard: 'Componente desencajado por golpe reasentado', next: 'res_loose_cable' },
+            { label: 'Todo parece en su lugar, pero sigue sin encender / sin imagen', discard: 'Inspección física post-golpe sin piezas sueltas obvias', next: isPC ? 'pc_nd_1' : 'lap_nd_1' },
+            { label: 'El disco hace ruidos de clic o la placa/pantalla se ve fracturada', discard: 'Daño físico severo tras golpe', next: 'acc_drop_visible' }
+          ]
+        },
+        acc_drop_visible: {
+          level: 3,
+          diagnosis: 'Daño físico confirmado tras impacto. Debemos proteger tus datos y evaluar si conviene reemplazar la pieza dañada.',
+          safety: backupWarn || 'Si el disco duro hace clics metálicos, apágalo para no rayar más los platos.',
+          step: '¿Qué daño físico específico observas tras la caída?',
+          observe: 'Te daré exactamente qué verificar para cotizar el repuesto o rescatar tus datos.',
+          options: [
+            { label: 'Pantalla estrellada, con manchas negras o líneas de colores', discard: 'Panel LCD/OLED fracturado físicamente', next: 'res_lap_display_fault' },
+            { label: 'Disco duro hace clics / no arranca el sistema', discard: 'Daño mecánico en unidad de almacenamiento', next: 'res_hdd_clicking' },
+            { label: 'Carcasa/bisagra rota o ventilador raspando', discard: 'Daño estructural en chasis/bisagras', next: 'res_structural_damage' }
+          ]
+        },
+
+        // =====================================================================
+        // RESOLUCIONES, GUÍAS DE COMPATIBILIDAD Y CRITERIOS DE PARADA
+        // =====================================================================
+        res_external_power: {
+          level: 5, done: true,
+          title: 'Falla resuelta: Alimentación externa',
+          diagnosis: 'El equipo está sano; el problema estaba en la toma de corriente, el multicontacto, el cable de poder o el interruptor trasero.',
+          recommendation: 'Si el fallo fue el multicontacto o regulador, reemplázalo por un supresor de picos certificado para proteger tu fuente de poder.',
+          compatibility: ['Cable de poder estándar IEC C13 (calibre 18 AWG o superior) si el cable original presentaba falso contacto.']
+        },
+        res_usb_short: {
+          level: 5, done: true,
+          title: 'Falla resuelta: Periférico externo en corto o carga residual',
+          diagnosis: 'Uno de los dispositivos USB desconectados (o estática acumulada) activaba la protección contra cortocircuitos de la fuente.',
+          recommendation: 'Conecta tus periféricos uno por uno mientras la PC está apagada y prueba encender tras cada uno para identificar cuál cable o dispositivo está en corto y desecharlo.',
+          compatibility: ['Revisa que ningún puerto USB del gabinete tenga los pines internos doblados tocando el metal.']
+        },
+        res_loose_cable: {
+          level: 5, done: true,
+          title: 'Falla resuelta: Falso contacto interno',
+          diagnosis: 'Un conector interno (ATX, PCIe, SATA, M.2 o RAM) estaba flojo o sulfatado y al reasentarlo se restableció la continuidad.',
+          recommendation: 'Verifica que todos los seguros plásticos estén trabados y haz una prueba de uso normal durante 15–20 minutos para confirmar estabilidad.',
+          compatibility: ['No necesitas comprar repuestos por ahora.']
+        },
+        res_case_button: {
+          level: 5, done: true,
+          title: 'Diagnóstico confirmado: Botón de encendido del gabinete dañado',
+          diagnosis: 'La placa madre y la fuente están bien; el interruptor físico del gabinete no cierra el circuito.',
+          recommendation: 'Solución temporal gratuita: conecta el cable del botón "RESET SW" del gabinete en los pines de "PWR_SW" de la placa madre y usa el botón de Reset para encender.',
+          compatibility: ['Botón de encendido externo para PC (conector dupont 2 pines) — repuesto muy económico.']
+        },
+        res_faulty_psu: {
+          level: 5, done: true,
+          title: 'Diagnóstico confirmado: Fuente de poder (PSU) dañada',
+          diagnosis: 'La fuente no respondió en la prueba aislada. No conviene ni es seguro intentar repararla sin equipo de alto voltaje.',
+          recommendation: 'Reemplaza la fuente de poder completa. Es una reparación directa y rentable.',
+          compatibility: [
+            'Potencia adecuada (Watts) según tu CPU y GPU (generalmente 550W–750W para equipos con gráfica dedicada).',
+            'Certificación mínima 80 Plus Bronze de marca reconocida.',
+            'Formato físico compatible con tu gabinete (ATX estándar vs SFX compacto) y conectores suficientes (CPU 8 pines, PCIe 6+2 pines).'
+          ]
+        },
+        res_psu_unstable: {
+          level: 5, done: true,
+          title: 'Sospecha fuerte: Fuente de poder inestable bajo carga',
+          diagnosis: 'Con temperaturas normales (<70 °C), los apagones súbitos sin pantallazo azul en PC suelen deberse a caída de voltaje en el riel de 12V de la fuente.',
+          recommendation: 'Prueba con otra fuente de poder prestada antes de comprar, o reemplázala si es una fuente genérica antigua.',
+          compatibility: [
+            'Fuente con certificación 80 Plus Bronze/Gold y protecciones OVP/OCP/SCP.',
+            'Verificar potencia requerida por tu tarjeta gráfica.'
+          ]
+        },
+        res_minimal_boot_found: {
+          level: 5, done: true,
+          title: 'Aislamiento exitoso: Componente periférico interno en corto',
+          diagnosis: 'El equipo encendió en Arranque Mínimo. La placa madre y el CPU están vivos; una de las piezas que desconectaste está fallando.',
+          recommendation: 'Apaga y desconecta de la corriente antes de cada cambio. Reconecta UNA SOLA pieza a la vez (primero GPU o RAM extra, luego SSD, luego Wi-Fi/USB frontales) y enciende tras cada paso. Cuando vuelva a fallar, habrás encontrado al culpable exacto.',
+          compatibility: ['Una vez identificada la pieza culpable, escríbeme cuál fue aquí en el chat para darte la lista exacta de compatibilidad.']
+        },
+        res_faulty_mobo_pc: {
+          level: 5, done: true,
+          title: 'Criterio de parada: Falla en placa madre (o VRM/CPU)',
+          diagnosis: 'Con fuente verificada y arranque mínimo fallido, el daño está en la placa madre (etapa VRM, chipset o BIOS).',
+          recommendation: 'Costo-beneficio: reparar microelectrónica en placas de escritorio estándar suele costar casi lo mismo que una placa nueva o seminueva. Si el equipo es reciente, conviene reemplazar la motherboard (o probar tu CPU en otra placa compatible en un taller).',
+          compatibility: [
+            'Socket exacto de tu procesador (ej. AM4, AM5, LGA 1200, LGA 1700).',
+            'Chipset compatible con la generación de tu CPU.',
+            'Tipo de RAM que ya tienes (DDR4 vs DDR5 DIMM) y tamaño del gabinete (ATX, Micro-ATX, Mini-ITX).'
+          ]
+        },
+        res_lvl4_mobo_repair: {
+          level: 5, done: true,
+          title: 'Diagnóstico Nivel 4: Corto en línea de potencia (placa madre)',
+          diagnosis: 'Se confirmó corto a tierra en línea principal (B+ / 12V VRM / 3.3V-5V Always).',
+          recommendation: hasTools('D')
+            ? 'Con tu fuente de laboratorio, inyecta voltaje controlado (inicia en 1V con límite de 1A–2A) en la línea en corto y usa alcohol isopropílico o cámara térmica para localizar el capacitor cerámico o MOSFET que se calienta. Retíralo con estación de calor y verifica que el corto desaparezca antes de energizar.'
+            : 'Requiere inyección de voltaje con fuente de laboratorio y microsoldadura SMD/estación de calor. Evalúa acudir a un laboratorio de microelectrónica o cotizar el reemplazo completo de la motherboard según el valor del equipo.',
+          compatibility: ['Si reemplazas MOSFETs o capacitores, respeta voltaje máximo (Vds), corriente (Id), canal (N/P) y encapsulado exacto según el esquemático/boardview.']
+        },
+        res_lvl4_bios_ec: {
+          level: 5, done: true,
+          title: 'Diagnóstico Nivel 4: Sospecha de firmware BIOS/EC corrupto',
+          diagnosis: 'Los voltajes principales están presentes y no hay cortos obvios, pero el equipo no completa POST ni reacciona correctamente.',
+          recommendation: hasTools('D')
+            ? 'Con tu programador BIOS (ej. CH341A/RT809F), desolda o usa pinza en el chip SPI Flash (usualmente 8 pines, serie 25Qxx), HAZ UN RESPALDO (.bin) del contenido original primero, y graba un dump verificado del modelo exacto de placa (limpiando región ME si es Intel).'
+            : 'Requiere programador de EEPROM/BIOS y posiblemente desoldar el chip. Es una reparación económica en un laboratorio de electrónica (suele ser mucho más barato que cambiar la placa).',
+          compatibility: ['Verifica el número de parte exacto serigrafiado en la placa madre (ej. LA-XXXXP / DA0XXXX) y el voltaje del chip (3.3V vs 1.8V).']
+        },
+        res_lap_dcjack: {
+          level: 5, done: true,
+          title: 'Diagnóstico confirmado: Puerto de carga (DC Jack) flojo o dañado',
+          diagnosis: 'El parpadeo al mover el conector confirma falso contacto mecánico en el jack de carga o en la punta del cargador.',
+          recommendation: 'Evita seguir forzando el conector (puede generar chispas y quemar los MOSFETs de entrada). En muchas laptops el DC Jack es un cable con arnés fácil de cambiar sin soldar; en otras (incluyendo USB-C) va soldado a la placa y requiere estación de calor.',
+          compatibility: [
+            'Número de parte exacto del DC Jack o modelo completo de la laptop.',
+            'Verificar número de pines del conector interno que va a la placa madre.'
+          ]
+        },
+        res_hard_reset_ok: {
+          level: 5, done: true,
+          title: 'Falla resuelta: Bloqueo de estática / Controlador EC',
+          diagnosis: 'El drenaje de energía de 30 segundos reinició el controlador embebido (EC) que mantenía bloqueado el encendido o el video.',
+          recommendation: 'Si esto ocurre con frecuencia, actualiza la BIOS desde la web oficial del fabricante y revisa el estado de salud de tu batería.',
+          compatibility: ['No requiere compra de piezas.']
+        },
+        res_faulty_charger: {
+          level: 5, done: true,
+          title: 'Diagnóstico confirmado: Cargador dañado',
+          diagnosis: 'La medición con multímetro confirmó que el cargador no entrega su voltaje nominal.',
+          recommendation: 'Reemplaza el cargador por uno original o de marca certificada (evita genéricos muy baratos sin protecciones).',
+          compatibility: [
+            'Voltaje (V) EXACTO igual al original (ej. 19.5V o 20V).',
+            'Amperaje (A) / Watts (W) igual o SUPERIOR al original (nunca menor).',
+            'Diámetro exacto del conector (y pin central inteligente si es Dell/HP) o potencia USB-C PD.'
+          ]
+        },
+        res_faulty_battery: {
+          level: 5, done: true,
+          title: 'Diagnóstico confirmado: Batería interna defectuosa o en corto',
+          diagnosis: 'La laptop encendió normalmente al desconectar la batería; la batería vieja estaba bloqueando la línea de carga.',
+          recommendation: 'Puedes usar la laptop conectada a la corriente mientras consigues el repuesto. No vuelvas a conectar la batería dañada.',
+          compatibility: [
+            'Número de parte exacto impreso en la etiqueta de la batería original (ej. L19C3PF7, HT03XL).',
+            'Voltaje (ej. 11.4V vs 15.2V) y posición exacta del conector y tornillos.'
+          ]
+        },
+        res_battery_swollen: {
+          level: 5, done: true,
+          title: 'ALERTA DE SEGURIDAD: Batería de litio inflada',
+          diagnosis: 'Una batería inflada contiene gases inflamables y puede dañar el touchpad, la placa madre o incendiarse si se perfora.',
+          recommendation: 'NO la cargues, NO la presiones ni la perfores. Desconéctala con cuidado usando herramientas plásticas, colócala en un recipiente ignífugo o lugar ventilado y llévala a un centro de reciclaje electrónico.',
+          compatibility: ['Busca el repuesto únicamente con el número de parte exacto de la etiqueta de la batería.']
+        },
+        res_lap_short_lab: {
+          level: 5, done: true,
+          title: 'Criterio de parada: Falla electrónica en placa madre de laptop',
+          diagnosis: 'Tras descartar cargador, drenaje, batería y periféricos removibles, la falla reside en la electrónica de la placa madre (corto en B+, fuente Always o BIOS).',
+          recommendation: 'Costo-beneficio: llévala a un laboratorio de microelectrónica para diagnóstico con fuente de laboratorio. Si el costo de reparación supera el 40–50% del valor del equipo, conviene considerar cambiar la placa completa o renovar el equipo (rescatando primero tu SSD).',
+          compatibility: ['Si buscas placa madre de reemplazo, usa el número de parte exacto serigrafiado en la placa (no solo el modelo comercial de la laptop).']
+        },
+        res_video_cable_ok: {
+          level: 5, done: true,
+          title: 'Falla resuelta: Conexión o cable de video',
+          diagnosis: 'El equipo funcionaba correctamente; la falta de imagen era causada por el puerto seleccionado o un cable defectuoso.',
+          recommendation: 'Recuerda mantener el monitor siempre conectado a la tarjeta gráfica dedicada (puertos horizontales inferiores) si tu PC cuenta con una.',
+          compatibility: ['Cable HDMI 2.0/2.1 o DisplayPort certificado si necesitas reemplazar el dañado.']
+        },
+        res_ram_issue: {
+          level: 5, done: true,
+          title: 'Diagnóstico confirmado: Memoria RAM sucia o dañada',
+          diagnosis: 'El problema estaba en un módulo de memoria RAM o en falso contacto en su ranura.',
+          recommendation: 'Si al probar por separado un módulo funciona y el otro no, reemplaza solo el módulo defectuoso.',
+          compatibility: isPC
+            ? ['Formato DIMM (PC de escritorio).', 'Generación exacta (DDR3, DDR4 o DDR5 — no son intercambiables).', 'Frecuencia (MHz) y latencia similares si vas a emparejarla con otro módulo existente.']
+            : ['Formato SODIMM (laptop) y verificar que la ranura no sea soldada.', 'Generación exacta (DDR4, DDR5, DDR3L) y voltaje compatible con tu modelo.']
+        },
+        res_cmos_ok: {
+          level: 5, done: true,
+          title: 'Falla resuelta: Configuración CMOS/BIOS restablecida',
+          diagnosis: 'Un perfil de memoria (XMP/EXPO) inestable o ajuste corrupto en CMOS impedía completar el arranque.',
+          recommendation: 'Entra a la BIOS, ajusta fecha/hora y guarda cambios. Si vuelve a perder ajustes al desconectar la corriente, cambia la pila CR2032.',
+          compatibility: ['Pila botón de litio CR2032 de 3V (si la actual marca menos de 2.8V).']
+        },
+        res_faulty_gpu: {
+          level: 5, done: true,
+          title: 'Diagnóstico confirmado: Tarjeta gráfica dedicada (GPU) fallando',
+          diagnosis: 'La PC da imagen con gráficos integrados pero falla con la tarjeta dedicada instalada.',
+          recommendation: 'Antes de descartarla por completo, si puedes pruébala en otra PC o con otra fuente de poder. Si tampoco da video ahí, requiere reballing/reparación electrónica (rara vez rentable en gamas medias/bajas) o reemplazo.',
+          compatibility: [
+            'Longitud física que quepa en tu gabinete.',
+            'Potencia de fuente de poder (Watts) y conectores PCIe 8 pines / 12VHPWR requeridos.'
+          ]
+        },
+        res_lap_display_fault: {
+          level: 5, done: true,
+          title: 'Diagnóstico confirmado: Pantalla, cable flex o backlight',
+          diagnosis: 'La placa madre genera video correctamente (confirmado por monitor externo o imagen tenue con linterna).',
+          recommendation: 'Si la imagen cambia o parpadea al mover la tapa, suele ser el cable flex de video (repuesto económico). Si hay manchas negras/rayas fijas o cristal roto, debes cambiar el panel de pantalla. Si se ve imagen tenue con linterna, puede ser el fusible de backlight en la placa o el panel.',
+          compatibility: [
+            'Tamaño exacto en pulgadas (ej. 14.0" o 15.6") y resolución (HD vs Full HD IPS).',
+            'Número de pines del conector eDP (30 pines vs 40 pines) y posición del conector.',
+            'Verificar si lleva pestañas de montaje (brackets) o va pegada (slim/frameless).'
+          ]
+        },
+        res_hdd_clicking: {
+          level: 5, done: true,
+          title: 'ALERTA: Daño mecánico en disco duro (cabezales)',
+          diagnosis: 'Los clics repetitivos indican falla física de cabezales o motor en el disco duro.',
+          recommendation: state.backupNeeded
+            ? 'APAGA el equipo de inmediato y NO sigas intentando arrancar ni correr programas de reparación (chkdsk lo empeorará). Si los datos son críticos, acude a un laboratorio especializado en recuperación de datos (cuarto limpio). Luego reemplaza el disco por un SSD nuevo.'
+            : 'El disco está irreparable. Reemplázalo directamente por un SSD y realiza una instalación limpia del sistema operativo.',
+          compatibility: [
+            'Formato compatible: SSD SATA 2.5" o SSD M.2 (verifica si tu placa soporta M.2 NVMe o solo M.2 SATA).'
+          ]
+        },
+        res_bios_boot_ok: {
+          level: 5, done: true,
+          title: 'Falla resuelta: Configuración de arranque en BIOS/UEFI',
+          diagnosis: 'El sistema operativo y el disco están sanos; solo estaba desajustado el orden de arranque o el modo UEFI/AHCI.',
+          recommendation: 'Si el ajuste se vuelve a perder al apagar el equipo, reemplaza la pila CMOS (CR2032).',
+          compatibility: ['Pila CR2032 (solo si no guarda fecha/hora).']
+        },
+        res_cmos_battery: {
+          level: 5, done: true,
+          title: 'Diagnóstico confirmado: Pila CMOS agotada',
+          diagnosis: 'La pila interna perdió voltaje y cada apagado reinicia la BIOS a valores de fábrica (desconfigurando el arranque).',
+          recommendation: 'Reemplaza la pila CMOS, vuelve a configurar fecha/hora y modo de arranque UEFI/AHCI, y guarda con F10.',
+          compatibility: [isPC ? 'Pila estándar CR2032 (3V).' : 'Pila CR2032 o pila CMOS con cable/conector específico de tu modelo de laptop.']
+        },
+        res_os_repaired: {
+          level: 5, done: true,
+          title: 'Falla resuelta: Arranque del sistema reparado',
+          diagnosis: 'Los archivos de arranque de Windows estaban corruptos y se restauraron correctamente.',
+          recommendation: 'Ahora que entraste al sistema, aprovecha para respaldar tus archivos importantes y revisar la salud del disco con CrystalDiskInfo para asegurarte de que no vuelva a pasar.',
+          compatibility: ['No requiere piezas por ahora.']
+        },
+        res_reinstall_os: {
+          level: 5, done: true,
+          title: 'Diagnóstico confirmado: Sistema operativo corrupto (hardware sano)',
+          diagnosis: 'El disco está en buen estado (SMART OK), pero Windows no logra recuperarse.',
+          recommendation: state.backupNeeded
+            ? 'Primero respalda tus archivos usando el USB de Linux Live hacia un disco externo. Una vez seguro tu respaldo, realiza una instalación limpia de Windows desde un USB oficial.'
+            : 'Realiza una instalación limpia de Windows desde un USB oficial (Media Creation Tool) e instala después los drivers desde la web del fabricante.',
+          compatibility: ['Solo necesitas una memoria USB de al menos 8 GB.']
+        },
+        res_faulty_storage: {
+          level: 5, done: true,
+          title: 'Diagnóstico confirmado: Unidad de almacenamiento (SSD/HDD) dañada',
+          diagnosis: 'El disco no es detectado tras reasentarlo o reporta fallas críticas SMART.',
+          recommendation: state.backupNeeded
+            ? 'Si aún permite lectura parcial desde Linux Live, copia primero los archivos más valiosos antes de que deje de responder por completo. Luego instala un SSD nuevo.'
+            : 'Reemplaza la unidad por un SSD nuevo e instala el sistema operativo en limpio.',
+          compatibility: [
+            'Verificar interfaz soportada por tu equipo: SATA 2.5" o M.2 (y confirmar si el puerto M.2 acepta NVMe PCIe o solo SATA).',
+            'Tamaño físico en M.2 (usualmente 2280; en algunas laptops compactas es 2242 o 2230).'
+          ]
+        },
+        res_thermal_maintenance: {
+          level: 5, done: true,
+          title: 'Diagnóstico confirmado: Mantenimiento térmico requerido',
+          diagnosis: 'El sobrecalentamiento confirmado por sensores está provocando protección térmica y pérdida de rendimiento.',
+          recommendation: 'Desconecta energía (y batería en laptop). Retira el disipador, limpia la pelusa de las rejillas con aire comprimido/brocha, retira la pasta vieja con alcohol isopropílico y aplica pasta térmica nueva de buena conductividad. Verifica que el ventilador gire libremente sin ruido.',
+          compatibility: [
+            'Pasta térmica no conductiva de calidad (ej. Arctic MX-4/MX-6, Noctua NT-H1).',
+            'Si el ventilador no gira o raspa, busca el reemplazo por el número de parte impreso en la etiqueta del ventilador.'
+          ]
+        },
+        res_driver_conflict: {
+          level: 5, done: true,
+          title: 'Diagnóstico confirmado: Falla de software, drivers o saturación del SO',
+          diagnosis: 'El hardware responde bien (Modo Seguro o BIOS estables), apuntando a controladores corruptos o procesos anómalos.',
+          recommendation: '1) Desinstala el driver problemático (usa DDU en Modo Seguro si es de video) e instala la versión oficial del fabricante. 2) Ejecuta en CMD como administrador: `DISM /Online /Cleanup-Image /RestoreHealth` y luego `sfc /scannow`. 3) Revisa inicio automático y pasa un escaneo de Windows Defender.',
+          compatibility: ['No requiere compra de piezas de hardware.']
+        },
+        res_upgrade_ssd_ram: {
+          level: 5, done: true,
+          title: 'Diagnóstico confirmado: Cuello de botella (HDD mecánico / RAM limitada)',
+          diagnosis: 'Tu hardware no está necesariamente roto, pero Windows 10/11 satura discos mecánicos (HDD) al 100% y sufre con 4 GB de RAM.',
+          recommendation: 'Cambiar el disco duro mecánico por un SSD es la mejora con mayor impacto en velocidad (arranque en ~15 segundos). Si tienes 4–8 GB de RAM, subir a 16 GB dará mucha fluidez.',
+          compatibility: [
+            'SSD SATA 2.5" (reemplazo directo de cualquier HDD) o M.2 NVMe si tu placa tiene ranura.',
+            isPC ? 'RAM DIMM de la generación exacta de tu placa (DDR4/DDR5).' : 'RAM SODIMM compatible y verificar si tienes ranura libre o soldada.'
+          ]
+        },
+        res_faulty_keyboard: {
+          level: 5, done: true,
+          title: 'Diagnóstico confirmado: Teclado físico dañado o flex suelto',
+          diagnosis: 'El teclado falla incluso fuera de Windows (en BIOS), descartando problemas de software.',
+          recommendation: isMed
+            ? 'Abre el equipo, desconecta la batería y reasienta el cable flex del teclado limpiando sus contactos con alcohol isopropílico. Si sigue igual, reemplaza el teclado (nota: en laptops modernas suele ir remachado al palmrest).'
+            : 'Puedes seguir trabajando con un teclado USB/Bluetooth externo, o llevarla a cambiar el teclado interno.',
+          compatibility: [
+            'Número de parte exacto del teclado y distribución de idioma (Español Latinoamérica vs Español España vs Inglés).',
+            'Verificar si incluye retroiluminación y si se vende solo el teclado o el conjunto completo con palmrest.'
+          ]
+        },
+        res_io_hardware: {
+          level: 5, done: true,
+          title: 'Diagnóstico confirmado: Falla física en módulo Wi-Fi / puerto',
+          diagnosis: 'El dispositivo desapareció del bus del sistema o presenta daño mecánico.',
+          recommendation: 'Si es tarjeta Wi-Fi en laptop/PC, desconecta corriente/batería, retira el módulo M.2, limpia contactos y vuelve a insertarlo. Si es un puerto USB dañado físicamente, no lo uses (riesgo de corto en 5V) y usa un hub en otro puerto o acude a microsoldadura.',
+          compatibility: [
+            'Para tarjeta Wi-Fi M.2: verificar interfaz (PCIe vs Intel CNVi) y que el BIOS del fabricante no tenga whitelist (común en laptops antiguas).',
+            'Alternativa económica sin abrir: adaptador Wi-Fi USB de doble banda.'
+          ]
+        },
+        res_liquid_lab: {
+          level: 5, done: true,
+          title: 'Criterio de parada: Derrame de líquido sin herramientas de limpieza',
+          diagnosis: 'Un equipo mojado no debe energizarse sin descontaminación química (alcohol isopropílico / ultrasonido) e inspección bajo microscopio.',
+          recommendation: 'Llévala lo antes posible a un laboratorio de electrónica (mientras menos horas pase sulfatándose, más barato y probable es salvarla). Indica exactamente qué líquido cayó (agua vs bebidas azucaradas/café).',
+          compatibility: ['Si el daño afectó solo el teclado o la batería, suele ser muy rentable reparar; si corroyó múltiples áreas de la placa, evalúa el costo frente a un equipo nuevo.']
+        },
+        res_structural_damage: {
+          level: 5, done: true,
+          title: 'Diagnóstico: Daño estructural en carcasa / bisagras',
+          diagnosis: 'Las bisagras rotas pueden terminar cortando el cable flex de la pantalla o fracturando el panel LCD si sigues abriendo y cerrando la tapa.',
+          recommendation: 'Evita cerrar la pantalla por completo hasta reparar los anclajes de bisagra o cambiar la tapa trasera/palmrest.',
+          compatibility: ['Busca la carcasa (tapa A / bisel B / palmrest C) usando el número de parte exacto impreso en el interior de la pieza.']
+        },
+
+        // =====================================================================
+        // CRITERIOS DE PARADA POR FALTA DE HERRAMIENTAS (NIVEL A)
+        // =====================================================================
+        stop_need_tools_pc_np: {
+          level: 3, done: true,
+          title: 'Límite de herramientas alcanzado (se requiere abrir el gabinete)',
+          diagnosis: 'Ya descartamos alimentación externa, interruptor, periféricos y drenaje residual. El siguiente paso requiere abrir el gabinete para revisar cables internos y probar la fuente de poder.',
+          recommendation: 'Si consigues un destornillador Phillips (#2), podemos continuar desde Nivel 3 aquí mismo. De lo contrario, lleva la torre a un técnico pidiendo específicamente: "Prueba de fuente de poder y arranque mínimo".',
+          compatibility: ['Si al probar confirman que es la fuente de poder, exige una fuente certificada 80 Plus acorde a los Watts de tu equipo.']
+        },
+        stop_need_tools_lap_np: {
+          level: 3, done: true,
+          title: 'Límite de herramientas alcanzado (se requiere multímetro o abrir la laptop)',
+          diagnosis: 'Ya descartamos toma de corriente, cable externo y drenaje de 30s. El siguiente paso es probar con otro cargador del mismo voltaje/conector o abrir para desconectar la batería interna.',
+          recommendation: 'Antes de pagar reparación, intenta probar con un cargador compatible prestado. Si sigue muerta, llévala a un taller pidiendo revisión de cargador, jack de carga y prueba sin batería.',
+          compatibility: ['Para probar otro cargador: el voltaje (V) debe ser exacto y el amperaje (A) igual o mayor.']
+        },
+        stop_need_tools_pc_nd: {
+          level: 3, done: true,
+          title: 'Límite de herramientas alcanzado (revisión interna de RAM / GPU / CMOS)',
+          diagnosis: 'Descartamos el cable y el monitor. El equipo enciende pero no completa el arranque de video; el paso obligado es limpiar/probar la RAM y resetear CMOS adentro del gabinete.',
+          recommendation: 'Con un destornillador sencillo puedes abrir la tapa lateral y continuar aquí (reinicia eligiendo Herramientas B). Si prefieres no abrirla, solicita en taller: "Limpieza de módulos RAM, reset CMOS y prueba de video".',
+          compatibility: ['No compres piezas todavía hasta confirmar si es RAM, GPU o placa madre.']
+        },
+        stop_need_tools_lap_nd: {
+          level: 3, done: true,
+          title: 'Límite de herramientas alcanzado (acceso interno a RAM / CMOS)',
+          diagnosis: 'No hay video en pantalla interna ni en monitor externo tras el hard reset. El siguiente paso es abrir la tapa inferior para desconectar batería, limpiar RAM y resetear CMOS.',
+          recommendation: 'Si consigues destornilladores de precisión podemos continuar. Si no, llévala a servicio técnico indicando que ya probaste monitor externo y hard reset de 30s sin éxito.',
+          compatibility: ['Espera a la revisión interna antes de comprar RAM o pantalla.']
+        },
+        stop_need_tools_thermal: {
+          level: 3, done: true,
+          title: 'Límite de herramientas: Se requiere mantenimiento térmico físico',
+          diagnosis: 'Confirmamos sobrecalentamiento. No se puede resolver solo por software; requiere abrir el equipo, limpiar el disipador y cambiar la pasta térmica.',
+          recommendation: 'Puedes comprar pasta térmica de calidad y un kit básico de destornilladores, o solicitar un "mantenimiento preventivo con cambio de pasta térmica" en un taller local (suele ser económico y rápido).',
+          compatibility: ['Pide que usen pasta térmica de buena marca (no pasta blanca genérica de silicona).']
+        },
+        stop_need_tools_io: {
+          level: 3, done: true,
+          title: 'Límite de herramientas: Revisión física del módulo interno',
+          diagnosis: 'El componente desapareció por completo del Administrador de dispositivos, lo que apunta a desconexión física o falla del módulo.',
+          recommendation: 'Solución rápida sin abrir: si es Wi-Fi o Audio, puedes usar un adaptador USB económico. Para reparar el componente interno, requiere abrir el equipo con destornilladores.',
+          compatibility: ['Adaptador USB Wi-Fi doble banda (AC/AX) o adaptador de audio USB Plug & Play.']
+        },
+        stop_psu_shop: {
+          level: 3, done: true,
+          title: 'Alternativa segura: Probar fuente con tester o en taller',
+          diagnosis: 'Es totalmente válido preferir no hacer el puente manual en la fuente de poder.',
+          recommendation: 'Puedes conseguir un "Tester digital de fuente ATX" económico o llevar únicamente la PC/fuente a un taller para que midan los rieles (12V, 5V, 3.3V, Power Good) en 2 minutos.',
+          compatibility: ['Si confirman falla de fuente, reemplázala por una con certificación 80 Plus adecuada a tu CPU y GPU.']
+        }
+      };
+
+      return nodes[nodeId] || null;
+    }
+
+    function getEntryNodeForTriage() {
+      const isPC = state.device === 'pc';
+      switch (state.symptom) {
+        case 'no_power': return isPC ? 'pc_np_1' : 'lap_np_1';
+        case 'no_display': return isPC ? 'pc_nd_1' : 'lap_nd_1';
+        case 'no_boot': return 'nb_1';
+        case 'os_unstable': return 'os_1';
+        case 'specific_part': return 'sp_1';
+        case 'accident': return 'acc_1';
+        default: return isPC ? 'pc_np_1' : 'lap_np_1';
+      }
+    }
+
+    // =========================================================================
+    // FREE-TEXT INTELLIGENT HANDLER
+    // =========================================================================
+    function handleFreeText(rawText) {
+      const text = rawText.trim();
+      if (!text) return;
+      const lower = text.toLowerCase();
+
+      pushHistory();
+      state.messages.push({ id: Date.now() + '_u', sender: 'user', text });
+
+      // If still in triage, try to parse or gently prompt
+      if (state.phase === 'triage') {
+        if (state.triageStep === 1) {
+          if (/\b(pc|torre|gabinete|escritorio|desktop|a)\b/.test(lower)) { applyTriageAnswer(1, 'pc', 'A) PC de escritorio', true); return; }
+          if (/\b(lap|laptop|port[aá]til|notebook|b)\b/.test(lower)) { applyTriageAnswer(1, 'laptop', 'B) Laptop / portátil', true); return; }
+        }
+        if (state.triageStep === 4) {
+          if (/\b(s[ií]|yes|tengo|importante|1)\b/.test(lower)) { applyTriageAnswer(4, true, 'Sí, tengo datos importantes sin respaldo', true); return; }
+          if (/\b(no|nada|respaldado|2)\b/.test(lower)) { applyTriageAnswer(4, false, 'No, mis datos están respaldados o no hay nada crítico', true); return; }
+        }
+        state.messages.push({
+          id: Date.now() + '_b',
+          sender: 'bot',
+          kind: 'note',
+          text: 'Para arrancar con la ruta exacta, selecciona una de las opciones del paso de triaje actual arriba (o escribe la letra/número correspondiente).'
+        });
+        renderAll();
+        return;
+      }
+
+      // 1. Emergency safety keywords (highest priority)
+      if (/(inflad|hinchad|abombad|caliente la bater)/.test(lower)) {
+        addDiscard('Alerta crítica: batería de litio inflada o sobrecalentada', 'fault');
+        advanceToNode('res_battery_swollen', true);
+        return;
+      }
+      if (/(humo|quemad|chispa|olor a quemado|corto|explot)/.test(lower)) {
+        addDiscard('Alerta crítica: olor a quemado / humo / chispa reportado', 'fault');
+        state.messages.push({
+          id: Date.now() + '_b',
+          sender: 'bot',
+          kind: 'structured',
+          safety: 'DETÉN las pruebas de energía de inmediato. Desconecta el cable de corriente (y la batería si es seguro hacerlo). No vuelvas a encender el equipo.',
+          diagnosis: 'El olor a quemado, humo o chispas confirma un componente electrónico destruido (MOSFET, capacitor, pista o fuente de poder). Volver a energizar puede agravar el daño.',
+          step: hasTools('C')
+            ? 'Realiza únicamente una inspección visual con lupa buscando el componente quemado o fisurado y mide resistencia a tierra en frío antes de cualquier intervención.'
+            : 'No vuelvas a conectarlo a la corriente. Si es PC y el olor viene de la fuente de poder, esa fuente debe reemplazarse completa. Si viene de la placa madre o es laptop, requiere revisión en laboratorio.',
+          observe: 'Ubicar de dónde proviene el olor (fuente vs. placa madre vs. tarjeta gráfica) define si el reemplazo es económico o requiere laboratorio.',
+          options: [
+            { label: 'El olor viene de la fuente de poder (PC)', next: 'res_faulty_psu', discard: 'Daño por quemadura en fuente de poder' },
+            { label: 'El olor viene de la placa madre o es una laptop', next: hasTools('C') ? 'res_lvl4_mobo_repair' : 'res_lap_short_lab', discard: 'Daño por quemadura en placa madre' },
+            { label: 'Volver al paso anterior', next: state.currentNodeId }
+          ]
+        });
+        renderAll();
+        return;
+      }
+      if (/(agua|caf[eé]|refresco|jugo|moj[oó]|derram|l[ií]quido)/.test(lower)) {
+        addDiscard('Incidente reportado: contacto con líquido', 'fault');
+        advanceToNode('acc_liquid', true);
+        return;
+      }
+
+      // 2. Specific technical clues
+      if (/(pitido|beep|pita|sonido al encender)/.test(lower)) {
+        addDiscard('Pitidos de BIOS reportados por el usuario', 'info');
+        state.messages.push({
+          id: Date.now() + '_b',
+          sender: 'bot',
+          kind: 'note',
+          text: 'Los pitidos (beeps) son códigos de error de la placa madre:\n• **1 pitido largo + 2 o 3 cortos:** suele indicar falla de tarjeta de video (GPU).\n• **3 pitidos largos o pitidos continuos:** suele indicar falla de memoria RAM.\n• **5 pitidos cortos:** suele indicar error de procesador (CPU).\n\nSigamos con el paso de aislamiento de RAM/video o elige una opción del paso actual.'
+        });
+        renderAll();
+        return;
+      }
+      if (/(cmos|cr2032|pila|bios|uefi)/.test(lower) && /(qu[eé] es|d[oó]nde|c[oó]mo|ubic)/.test(lower)) {
+        state.messages.push({
+          id: Date.now() + '_b',
+          sender: 'bot',
+          kind: 'note',
+          text: '**¿Qué es la pila CMOS (CR2032) y dónde está?**\nEs una batería redonda y plateada del tamaño de una moneda pequeña, incrustada en un zócalo sobre la placa madre (a veces escondida debajo de la tarjeta gráfica). Guarda la hora y la configuración de la BIOS. Al quitarla 3 minutos sin corriente, la placa vuelve a ajustes de fábrica sin borrar tus archivos del disco.\n\nCuando termines, selecciona el resultado en las opciones del paso actual.'
+        });
+        renderAll();
+        return;
+      }
+      if (/(ram|sodimm|dimm)/.test(lower) && /(qu[eé] es|d[oó]nde|c[oó]mo|ubic)/.test(lower)) {
+        state.messages.push({
+          id: Date.now() + '_b',
+          sender: 'bot',
+          kind: 'note',
+          text: '**¿Cómo se ve la memoria RAM?**\nSon tarjetas rectangulares alargadas con contactos dorados en la parte inferior y una muesca desplazada para que no se puedan poner al revés. En PC van verticales junto al procesador (con seguros en los extremos); en laptop van acostadas en paralelo a la placa (se sueltan abriendo las 2 pestañas metálicas laterales hacia afuera).\n\nCuando hagas la prueba, dime qué ocurrió con las opciones de arriba.'
+        });
+        renderAll();
+        return;
+      }
+      if (/(memory_management|irql_not_less|page_fault|critical_process|inaccessible_boot|video_tdr|whea_uncorrectable)/.test(lower)) {
+        let hint = 'Ese código de pantallazo azul es una pista excelente: ';
+        if (/memory|page_fault|irql/.test(lower)) hint += 'apunta fuertemente a **memoria RAM inestable/dañada** o un controlador con acceso inválido a memoria.';
+        else if (/video_tdr/.test(lower)) hint += 'apunta a **controlador de video o tarjeta gráfica (GPU)** colgándose.';
+        else if (/inaccessible_boot|critical_process/.test(lower)) hint += 'apunta a **disco de arranque (SSD/HDD), modo AHCI/VMD en BIOS o archivos críticos de Windows**.';
+        else if (/whea/.test(lower)) hint += 'apunta a un **error de hardware de bajo nivel** (CPU, sobrecalentamiento, overclock o energía inestable).';
+        addDiscard(`Código BSOD reportado: ${text}`, 'info');
+        state.messages.push({
+          id: Date.now() + '_b',
+          sender: 'bot',
+          kind: 'note',
+          text: hint + '\n\nPuedes continuar eligiendo la opción que mejor coincida con tu prueba actual.'
+        });
+        renderAll();
+        return;
+      }
+      if (/(clic|chasquido|raspa|ruido met[aá]lico)/.test(lower) && /(disco|hdd|adentro)/.test(lower)) {
+        addDiscard('Ruido mecánico en disco duro reportado', 'fault');
+        advanceToNode('res_hdd_clicking', true);
+        return;
+      }
+      if (/(no tengo|no puedo|sin herramientas|no me atrevo)/.test(lower)) {
+        state.messages.push({
+          id: Date.now() + '_b',
+          sender: 'bot',
+          kind: 'note',
+          text: 'Sin problema, es mejor detenerse a tiempo que arriesgar el equipo. Si necesitas saltar esta prueba física, elige la última opción del paso actual o dime qué herramientas sí tienes a la mano para adaptar la prueba.'
+        });
+        renderAll();
+        return;
+      }
+
+      // Default contextual response for other free-text observations
+      addDiscard(`Observación: "${text.slice(0, 60)}${text.length > 60 ? '…' : ''}"`, 'info');
+      state.messages.push({
+        id: Date.now() + '_b',
+        sender: 'bot',
+        kind: 'note',
+        text: `Tomé nota de lo que me comentas ("${text}"). Para mantener el diagnóstico ordenado paso a paso, dime cuál de las opciones del último paso se acerca más al resultado actual, o indícame si quieres cambiar de nivel de herramientas o reiniciar con otro síntoma.`
+      });
+      renderAll();
+    }
+
+    // =========================================================================
+    // TRIAGE & DIAGNOSTIC PROGRESSION
+    // =========================================================================
+    function startConversation() {
+      state = createInitialState();
+      historyStack = [];
+      updateUndoButton();
+
+      state.messages.push({
+        id: 'welcome',
+        sender: 'bot',
+        kind: 'triage',
+        step: 1,
+        intro: 'Hola, soy tu técnico especialista en diagnóstico y reparación de computadoras (hardware, software y electrónica). Vamos a encontrar y resolver la falla paso a paso, de lo más simple a lo más complejo.',
+        question: '1. ¿Qué tipo de equipo vamos a diagnosticar?',
+        options: [
+          { value: 'pc', label: 'A) PC de escritorio (torre / gabinete)', icon: 'monitor' },
+          { value: 'laptop', label: 'B) Laptop / portátil', icon: 'laptop' }
+        ]
+      });
+      renderAll();
+    }
+
+    function applyTriageAnswer(step, value, displayLabel, skipUserPush = false) {
+      if (!skipUserPush) {
+        pushHistory();
+        state.messages.push({ id: Date.now() + '_u', sender: 'user', text: displayLabel });
+      }
+
+      if (step === 1) {
+        state.device = value;
+        state.triageStep = 2;
+        state.messages.push({
+          id: Date.now() + '_t2',
+          sender: 'bot',
+          kind: 'triage',
+          step: 2,
+          question: '2. ¿Cuál es el síntoma principal?',
+          options: [
+            { value: 'no_power', label: '1) No enciende nada (sin luces, sin ventiladores)' },
+            { value: 'no_display', label: '2) Enciende (luces/ventiladores), pero no da imagen en pantalla' },
+            { value: 'no_boot', label: '3) Da imagen, pero no entra al sistema operativo (error de disco, bucle o solo BIOS)' },
+            { value: 'os_unstable', label: '4) Entra al sistema, pero falla (se apaga, calienta, pantallazo azul o muy lenta)' },
+            { value: 'specific_part', label: '5) Falla un componente específico (teclado, pantalla, Wi-Fi, USB, audio, carga)' },
+            { value: 'accident', label: '6) Sufrió un golpe, caída o derrame de líquido' }
+          ]
+        });
+      } else if (step === 2) {
+        state.symptom = value;
+        state.triageStep = 3;
+        state.messages.push({
+          id: Date.now() + '_t3',
+          sender: 'bot',
+          kind: 'triage',
+          step: 3,
+          question: '3. ¿Qué nivel de herramientas tienes disponibles?',
+          options: [
+            { value: 'A', label: 'A) Ninguna o básicas (cables, otro monitor/cargador, USB)' },
+            { value: 'B', label: 'B) Mantenimiento y cambio de piezas (destornilladores, alcohol isopropílico, pasta térmica)' },
+            { value: 'C', label: 'C) Diagnóstico electrónico (multímetro, lupa)' },
+            { value: 'D', label: 'D) Taller de electrónica (fuente de laboratorio, cautín, estación de calor, programador BIOS)' }
+          ]
+        });
+      } else if (step === 3) {
+        state.tools = value;
+        state.triageStep = 4;
+        state.messages.push({
+          id: Date.now() + '_t4',
+          sender: 'bot',
+          kind: 'triage',
+          step: 4,
+          question: '4. ¿Tienes información importante en el equipo que no esté respaldada?',
+          options: [
+            { value: true, label: 'Sí, tengo archivos importantes sin respaldo' },
+            { value: false, label: 'No, todo está respaldado o no hay datos críticos' }
+          ]
+        });
+      } else if (step === 4) {
+        state.backupNeeded = value;
+        state.phase = 'diag';
+        const entryId = getEntryNodeForTriage();
+        advanceToNode(entryId, true);
+        return;
+      }
+
+      renderAll();
+    }
+
+    function selectDiagOption(opt) {
+      pushHistory();
+      state.messages.push({ id: Date.now() + '_u', sender: 'user', text: opt.label });
+      if (opt.discard) {
+        const isFault = /dañad|corto|falla|error|riesgo|inflad|quemad/i.test(opt.discard);
+        addDiscard(opt.discard, isFault ? 'fault' : 'ok');
+      }
+      advanceToNode(opt.next, true);
+    }
+
+    function advanceToNode(nodeId, alreadyPushed = false) {
+      const node = getNode(nodeId);
+      if (!node) return;
+      state.currentNodeId = nodeId;
+      state.level = node.level;
+
+      if (node.done) {
+        state.phase = 'done';
+        state.messages.push({
+          id: Date.now() + '_res',
+          sender: 'bot',
+          kind: 'resolution',
+          title: node.title,
+          diagnosis: node.diagnosis,
+          recommendation: node.recommendation,
+          compatibility: node.compatibility || []
+        });
+      } else {
+        state.messages.push({
+          id: Date.now() + '_step',
+          sender: 'bot',
+          kind: 'structured',
+          nodeId,
+          level: node.level,
+          safety: node.safety || null,
+          diagnosis: node.diagnosis,
+          step: node.step,
+          observe: node.observe,
+          options: node.options
+        });
+      }
+      renderAll();
+    }
+
+    // =========================================================================
+    // RENDERING
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatSimpleMarkdown(text) {
+      return escapeHtml(text)
+        .replace(/\*\*(.+?)\*\*/g, '<strong class="text-white font-semibold">$1</strong>')
+        .replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-mono text-[12px]">$1</code>')
+        .replace(/\n/g, '<br>');
+    }
+
+    function renderSidebar() {
+      const lvl = state.level;
+      const info = LEVEL_INFO[lvl] || LEVEL_INFO[0];
+      document.getElementById('levelBadge').textContent = info.badge;
+      document.getElementById('levelDesc').textContent = info.desc;
+
+      for (let i = 1; i <= 4; i++) {
+        const bar = document.getElementById(`lvlBar${i}`);
+        if (!bar) continue;
+        if (lvl === 5) {
+          bar.className = 'h-1.5 rounded-full bg-emerald-400 transition-colors';
+        } else if (i <= lvl) {
+          bar.className = 'h-1.5 rounded-full bg-cyan-400 transition-colors';
+        } else {
+          bar.className = 'h-1.5 rounded-full bg-slate-800 transition-colors';
+        }
+      }
+
+      document.getElementById('metaDevice').textContent = state.device ? DEVICE_LABELS[state.device] : 'Sin definir';
+      document.getElementById('metaSymptom').textContent = state.symptom ? SYMPTOM_LABELS[state.symptom] : 'Sin definir';
+      document.getElementById('metaTools').textContent = state.tools ? TOOL_LABELS[state.tools] : 'Sin definir';
+      const backupEl = document.getElementById('metaBackup');
+      if (state.backupNeeded === true) {
+        backupEl.textContent = 'Sí (Proteger)';
+        backupEl.className = 'font-semibold text-amber-300 text-right';
+      } else if (state.backupNeeded === false) {
+        backupEl.textContent = 'No';
+        backupEl.className = 'font-medium text-emerald-300 text-right';
+      } else {
+        backupEl.textContent = 'Sin definir';
+        backupEl.className = 'font-medium text-slate-200 text-right';
+      }
+
+      const list = document.getElementById('discardList');
+      document.getElementById('discardCount').textContent = String(state.discards.length);
+      if (!state.discards.length) {
+        list.innerHTML = '<li class="text-slate-500 italic">Aún no se han realizado pruebas. Aquí se registrará cada paso descartado o confirmado.</li>';
+      } else {
+        list.innerHTML = state.discards.map(item => {
+          const dotColor = item.status === 'fault'
+            ? 'bg-rose-400'
+            : item.status === 'info'
+              ? 'bg-amber-400'
+              : 'bg-emerald-400';
+          return `
+            <li class="flex items-start gap-2 leading-snug">
+              <span class="w-1.5 h-1.5 rounded-full ${dotColor} mt-1.5 shrink-0"></span>
+              <span class="text-slate-300">${escapeHtml(item.text)}</span>
+            </li>
+          `;
+        }).join('');
+      }
+    }
+
+    function renderMessages() {
+      const container = document.getElementById('chatMessages');
+      const lastInteractiveIdx = (() => {
+        for (let i = state.messages.length - 1; i >= 0; i--) {
+          const m = state.messages[i];
+          if (m.sender === 'bot' && (m.kind === 'triage' || m.kind === 'structured' || m.kind === 'resolution')) {
+            return i;
+          }
+        }
+        return -1;
+      })();
+
+      container.innerHTML = state.messages.map((msg, idx) => {
+        const isActive = idx === lastInteractiveIdx;
+
+        if (msg.sender === 'user') {
+          return `
+            <div class="max-w-3xl mx-auto flex justify-end msg-enter">
+              <div class="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-tr-sm bg-cyan-600/90 text-white px-4 py-2.5 text-sm shadow-md leading-relaxed">
+                ${escapeHtml(msg.text)}
+              </div>
+            </div>
+          `;
+        }
+
+        // Bot avatar wrapper
+        const avatar = `
+          <div class="w-8 h-8 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center shrink-0 mt-0.5">
+            <i data-lucide="wrench" class="w-4 h-4 text-cyan-400"></i>
+          </div>
+        `;
+
+        if (msg.kind === 'triage') {
+          const optionsHtml = msg.options.map((opt, oIdx) => `
+            <button type="button"
+              data-triage-step="${msg.step}"
+              data-triage-idx="${oIdx}"
+              ${!isActive ? 'disabled' : ''}
+              class="triage-opt-btn w-full text-left px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-medium transition flex items-center justify-between gap-2 ${
+                isActive
+                  ? 'bg-slate-900 hover:bg-cyan-500/10 border-slate-700/80 hover:border-cyan-500/60 text-slate-100 cursor-pointer'
+                  : 'bg-slate-900/40 border-slate-800/60 text-slate-500 cursor-not-allowed'
+              }">
+              <span>${escapeHtml(opt.label)}</span>
+              ${isActive ? '<i data-lucide="chevron-right" class="w-4 h-4 text-slate-500 shrink-0"></i>' : ''}
+            </button>
+          `).join('');
+
+          return `
+            <div class="max-w-3xl mx-auto flex items-start gap-3 msg-enter">
+              ${avatar}
+              <div class="flex-1 min-w-0 rounded-2xl rounded-tl-sm bg-slate-900/90 border border-slate-800 p-4 space-y-3 shadow-lg">
+                ${msg.intro ? `<p class="text-sm text-slate-200 leading-relaxed">${escapeHtml(msg.intro)}</p>` : ''}
+                <p class="text-sm font-semibold text-cyan-300">${escapeHtml(msg.question)}</p>
+                <div class="grid grid-cols-1 gap-2">${optionsHtml}</div>
+              </div>
+            </div>
+          `;
+        }
+
+        if (msg.kind === 'structured') {
+          const safetyHtml = msg.safety ? `
+            <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-2.5 text-xs sm:text-sm text-amber-200">
+              <i data-lucide="shield-alert" class="w-4 h-4 text-amber-400 shrink-0 mt-0.5"></i>
+              <div><strong class="font-semibold text-amber-300">Seguridad:</strong> ${formatSimpleMarkdown(msg.safety)}</div>
+            </div>
+          ` : '';
+
+          const optionsHtml = msg.options.map((opt, oIdx) => `
+            <button type="button"
+              data-msg-idx="${idx}"
+              data-opt-idx="${oIdx}"
+              ${!isActive ? 'disabled' : ''}
+              class="diag-opt-btn w-full text-left px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm transition flex items-start gap-2.5 ${
+                isActive
+                  ? 'bg-slate-950/70 hover:bg-cyan-500/10 border-slate-700/80 hover:border-cyan-500/60 text-slate-100 cursor-pointer'
+                  : 'bg-slate-950/30 border-slate-800/60 text-slate-500 cursor-not-allowed'
+              }">
+              <span class="font-mono text-xs font-bold ${isActive ? 'text-cyan-400' : 'text-slate-600'} mt-0.5">${oIdx + 1}.</span>
+              <span class="flex-1">${escapeHtml(opt.label)}</span>
+            </button>
+          `).join('');
+
+          const openOptionBtn = `
+            <button type="button"
+              data-focus-input="true"
+              ${!isActive ? 'disabled' : ''}
+              class="w-full text-left px-3.5 py-2.5 rounded-xl border border-dashed text-xs sm:text-sm transition flex items-start gap-2.5 ${
+                isActive
+                  ? 'bg-slate-950/40 hover:bg-slate-800/70 border-slate-700 hover:border-slate-500 text-slate-300 cursor-pointer'
+                  : 'bg-slate-950/20 border-slate-800/50 text-slate-600 cursor-not-allowed'
+              }">
+              <span class="font-mono text-xs font-bold ${isActive ? 'text-slate-400' : 'text-slate-600'} mt-0.5">${msg.options.length + 1}.</span>
+              <span>Otra cosa (descríbeme exactamente qué viste, escuchaste o mediste abajo)</span>
+            </button>
+          `;
+
+          return `
+            <div class="max-w-3xl mx-auto flex items-start gap-3 msg-enter">
+              ${avatar}
+              <div class="flex-1 min-w-0 rounded-2xl rounded-tl-sm bg-slate-900/90 border border-slate-800 p-4 space-y-3.5 shadow-lg">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-800 text-cyan-300 border border-slate-700">
+                    ${msg.level ? `Nivel ${msg.level}` : 'Diagnóstico'}
+                  </span>
+                </div>
+                ${safetyHtml}
+                <div class="space-y-2.5 text-sm leading-relaxed">
+                  <div>
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 block mb-0.5">Diagnóstico actual</span>
+                    <p class="text-slate-200">${formatSimpleMarkdown(msg.diagnosis)}</p>
+                  </div>
+                  <div class="p-3 rounded-xl bg-slate-850 border border-slate-700/70">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-cyan-400 block mb-1">Paso a realizar</span>
+                    <p class="text-white">${formatSimpleMarkdown(msg.step)}</p>
+                  </div>
+                  <div>
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 block mb-0.5">Qué debes observar</span>
+                    <p class="text-slate-300">${formatSimpleMarkdown(msg.observe)}</p>
+                  </div>
+                </div>
+                <div class="pt-1 space-y-2">
+                  <p class="text-xs font-semibold text-slate-300">¿Qué pasó? Elige una opción:</p>
+                  <div class="grid grid-cols-1 gap-2">
+                    ${optionsHtml}
+                    ${openOptionBtn}
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        if (msg.kind === 'resolution') {
+          const compatHtml = msg.compatibility.length ? `
+            <div class="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
+              <div class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-cyan-300">
+                <i data-lucide="shopping-bag" class="w-3.5 h-3.5"></i>
+                <span>Qué verificar antes de comprar / reparar</span>
+              </div>
+              <ul class="space-y-1.5 text-xs sm:text-sm text-slate-300 list-disc pl-4">
+                ${msg.compatibility.map(c => `<li>${formatSimpleMarkdown(c)}</li>`).join('')}
+              </ul>
+            </div>
+          ` : '';
+
+          return `
+            <div class="max-w-3xl mx-auto flex items-start gap-3 msg-enter">
+              <div class="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center shrink-0 mt-0.5">
+                <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400"></i>
+              </div>
+              <div class="flex-1 min-w-0 rounded-2xl rounded-tl-sm bg-slate-900 border border-emerald-500/35 p-4 sm:p-5 space-y-3.5 shadow-lg">
+                <div class="flex items-center gap-2">
+                  <span class="text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Conclusión</span>
+                  <h3 class="text-sm sm:text-base font-bold text-white">${escapeHtml(msg.title)}</h3>
+                </div>
+                <p class="text-sm text-slate-200 leading-relaxed">${formatSimpleMarkdown(msg.diagnosis)}</p>
+                <div class="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/20 text-sm text-slate-100 leading-relaxed">
+                  <strong class="text-emerald-300">Siguiente acción recomendada:</strong> ${formatSimpleMarkdown(msg.recommendation)}
+                </div>
+                ${compatHtml}
+                <div class="flex flex-wrap gap-2 pt-1">
+                  <button type="button" data-action="copy-report" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-100 flex items-center gap-1.5 transition">
+                    <i data-lucide="copy" class="w-3.5 h-3.5 text-cyan-400"></i>
+                    Copiar reporte técnico
+                  </button>
+                  <button type="button" data-action="restart" class="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-xs font-medium text-white flex items-center gap-1.5 transition">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                    Nuevo diagnóstico
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        // Plain bot note
+        return `
+          <div class="max-w-3xl mx-auto flex items-start gap-3 msg-enter">
+            ${avatar}
+            <div class="flex-1 min-w-0 rounded-2xl rounded-tl-sm bg-slate-900/80 border border-slate-800 p-3.5 text-sm text-slate-200 leading-relaxed">
+              ${formatSimpleMarkdown(msg.text)}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      if (window.lucide) {
+        window.lucide.createIcons();
+      }
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function renderAll() {
+      renderSidebar();
+      renderMessages();
+    }
+
+    // =========================================================================
+    // REPORT EXPORT & TOAST
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('opacity-0'), 2600);
+    }
+
+    function buildDiagnosticReport() {
+      const lines = [
+        '=== REPORTE DE DIAGNÓSTICO TÉCNICO (TechBench) ===',
+        `Equipo: ${state.device ? DEVICE_LABELS[state.device] : 'Sin definir'}`,
+        `Síntoma: ${state.symptom ? SYMPTOM_LABELS[state.symptom] : 'Sin definir'}`,
+        `Herramientas: ${state.tools ? TOOL_LABELS[state.tools] : 'Sin definir'}`,
+        `Datos sin respaldo: ${state.backupNeeded === true ? 'Sí' : state.backupNeeded === false ? 'No' : 'Sin definir'}`,
+        `Nivel alcanzado: ${(LEVEL_INFO[state.level] || LEVEL_INFO[0]).badge}`,
+        '',
+        '--- Memoria de descarte y hallazgos ---'
+      ];
+      if (!state.discards.length) {
+        lines.push('- Sin pruebas registradas aún.');
+      } else {
+        state.discards.forEach(d => lines.push(`- [${d.status.toUpperCase()}] ${d.text}`));
+      }
+      const lastRes = [...state.messages].reverse().find(m => m.kind === 'resolution');
+      if (lastRes) {
+        lines.push('', `--- Conclusión: ${lastRes.title} ---`, lastRes.diagnosis, `Recomendación: ${lastRes.recommendation}`);
+      }
+      return lines.join('\n');
+    }
+
+    function copyReportToClipboard() {
+      const report = buildDiagnosticReport();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(report)
+          .then(() => showToast('Reporte técnico copiado al portapapeles'))
+          .catch(() => fallbackCopy(report));
+      } else {
+        fallbackCopy(report);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Reporte técnico copiado al portapapeles');
+      } catch (e) {
+        showToast('No se pudo copiar automáticamente');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      const sidebar = document.getElementById('sidebar');
+      const backdrop = document.getElementById('sidebarBackdrop');
+      const safetyModal = document.getElementById('safetyModal');
+      const chatMessages = document.getElementById('chatMessages');
+      const chatForm = document.getElementById('chatForm');
+      const chatInput = document.getElementById('chatInput');
+
+      function openSidebar() {
+        sidebar.classList.remove('-translate-x-full');
+        backdrop.classList.remove('hidden');
+      }
+      function closeSidebar() {
+        sidebar.classList.add('-translate-x-full');
+        backdrop.classList.add('hidden');
+      }
+      function openSafetyModal() {
+        safetyModal.classList.remove('hidden');
+        safetyModal.classList.add('flex');
+      }
+      function closeSafetyModal() {
+        safetyModal.classList.add('hidden');
+        safetyModal.classList.remove('flex');
+      }
+
+      document.getElementById('openSidebarBtn').addEventListener('click', openSidebar);
+      document.getElementById('closeSidebarBtn').addEventListener('click', closeSidebar);
+      backdrop.addEventListener('click', closeSidebar);
+
+      document.getElementById('openSafetyBtn').addEventListener('click', () => { closeSidebar(); openSafetyModal(); });
+      document.getElementById('topSafetyBtn').addEventListener('click', openSafetyModal);
+      document.getElementById('closeSafetyModalBtn').addEventListener('click', closeSafetyModal);
+      document.getElementById('ackSafetyModalBtn').addEventListener('click', closeSafetyModal);
+      safetyModal.addEventListener('click', (e) => { if (e.target === safetyModal) closeSafetyModal(); });
+
+      document.getElementById('exportReportBtn').addEventListener('click', copyReportToClipboard);
+      document.getElementById('resetChatBtn').addEventListener('click', () => {
+        closeSidebar();
+        startConversation();
+        showToast('Diagnóstico reiniciado');
+      });
+
+      document.getElementById('undoStepBtn').addEventListener('click', () => {
+        if (!historyStack.length) return;
+        state = historyStack.pop();
+        updateUndoButton();
+        renderAll();
+        showToast('Último paso deshecho');
+      });
+
+      // Delegated clicks inside chat stream
+      chatMessages.addEventListener('click', (e) => {
+        const triageBtn = e.target.closest('.triage-opt-btn');
+        if (triageBtn && !triageBtn.disabled) {
+          const step = Number(triageBtn.dataset.triageStep);
+          const oIdx = Number(triageBtn.dataset.triageIdx);
+          const msg = [...state.messages].reverse().find(m => m.kind === 'triage' && m.step === step);
+          if (msg && msg.options[oIdx]) {
+            const opt = msg.options[oIdx];
+            applyTriageAnswer(step, opt.value, opt.label);
+          }
+          return;
+        }
+
+        const diagBtn = e.target.closest('.diag-opt-btn');
+        if (diagBtn && !diagBtn.disabled) {
+          const mIdx = Number(diagBtn.dataset.msgIdx);
+          const oIdx = Number(diagBtn.dataset.optIdx);
+          const msg = state.messages[mIdx];
+          if (msg && msg.options && msg.options[oIdx]) {
+            selectDiagOption(msg.options[oIdx]);
+          }
+          return;
+        }
+
+        const focusBtn = e.target.closest('[data-focus-input="true"]');
+        if (focusBtn && !focusBtn.disabled) {
+          chatInput.focus();
+          showToast('Escribe tu observación abajo y presiona Enviar');
+          return;
+        }
+
+        const actionBtn = e.target.closest('[data-action]');
+        if (actionBtn) {
+          const act = actionBtn.dataset.action;
+          if (act === 'copy-report') copyReportToClipboard();
+          if (act === 'restart') {
+            startConversation();
+            showToast('Nuevo diagnóstico iniciado');
+          }
+        }
+      });
+
+      // Chat form submit & Enter key
+      chatForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const val = chatInput.value;
+        if (!val.trim()) return;
+        chatInput.value = '';
+        chatInput.style.height = 'auto';
+        handleFreeText(val);
+      });
+
+      chatInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          chatForm.requestSubmit();
+        }
+      });
+
+      chatInput.addEventListener('input', () => {
+        chatInput.style.height = 'auto';
+        chatInput.style.height = Math.min(chatInput.scrollHeight, 128) + 'px';
+      });
+
+      // Boot app
+      startConversation();
+    });
+  </script>
+</body>
+</html>
